@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { undoMemoryNote } from "@/lib/memories";
+import { MEMORY_AREAS, MEMORY_KINDS, MEMORY_STATUSES, saveOwnerMemory, undoMemoryNote } from "@/lib/memories";
 import { after } from "next/server";
 import { clearSession, createSession, getSessionUser } from "@/lib/auth";
 import { addDays, isValidLocalDate, todayLocalDate } from "@/lib/dates";
@@ -30,7 +30,7 @@ import {
 import { deleteJournalEntry, listJournalTags, overwriteJournalEntry, saveJournalEntry, updateJournalEntry } from "@/lib/journal";
 import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
-import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
+import { dropExerciseGoal, saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
   deletePushSubscription,
@@ -265,6 +265,48 @@ export async function saveZoneGoalsAction(formData: FormData): Promise<{ ok: tru
   });
   revalidatePath("/training");
   revalidatePath("/");
+  return { ok: true };
+}
+
+// The Memory page (app/memories): add or edit a memory. What's saved here is
+// the owner's (told), so dreaming leaves it alone (docs/dreaming.md).
+const ownerMemoryShape = z.object({
+  kind: z.enum(MEMORY_KINDS),
+  content: z.string().trim().min(3, "Write the memory.").max(500),
+  areas: z.array(z.enum(MEMORY_AREAS)).min(1, "Pick at least one area."),
+  followUpOn: z
+    .string()
+    .nullable()
+    .refine((value) => value == null || isValidLocalDate(value), "That date isn't valid."),
+  status: z.enum(MEMORY_STATUSES)
+});
+
+export async function saveMemoryAction(id: string | null, input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user) return { ok: false, error: "Log in again." };
+  if (!db) return { ok: false, error: "DATABASE_URL is required." };
+  const parsed = ownerMemoryShape.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the memory." };
+  try {
+    await saveOwnerMemory(db, user.name, id, parsed.data);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save it." };
+  }
+  revalidatePath("/memories");
+  return { ok: true };
+}
+
+// Drop a workout goal from the Memories page (lib/exercises.ts).
+export async function dropExerciseGoalAction(goalId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user) return { ok: false, error: "Log in again." };
+  if (!db) return { ok: false, error: "DATABASE_URL is required." };
+  if (!z.string().uuid().safeParse(goalId).success) return { ok: false, error: "That goal doesn't exist." };
+  if (!(await dropExerciseGoal(db, user.name, goalId))) return { ok: false, error: "That goal no longer exists." };
+  revalidatePath("/memories");
+  revalidatePath("/training");
   return { ok: true };
 }
 

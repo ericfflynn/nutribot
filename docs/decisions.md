@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-11-28
 
+### A Memories page; what the owner says is theirs
+- **Decided:** a Memories page (`/memories`, "Memories" in the title bar) lists everything remembered by kind, with a lock on the owner's own; tap to edit, mark over or reached, or forget, and add new ones. What's saved there is the owner's (`told`). In chat, `told` now covers anything the owner states themselves (a fact, a goal, a preference), not only "remember …". Dreaming ([dreaming.md](dreaming.md)) will never change told memories, and what it may change otherwise depends on the kind.
+- **Why:** before memory is built up automatically, the owner needs to see and correct it, and facts they give should accumulate untouched (November 28, 2026).
+- **Instead of:** memories in chat only (November 24, 2026).
+
 ### Exercises are the source of truth; top sets and goals hang off them
 - **Decided:** an `exercises` list the chat fully manages (create, update, merge, delete), each with aliases, a measure (weight × reps, bodyweight reps, hold) and its muscles by the body map's names. Notable top sets and goals belong to one exercise each. The list starts empty and grows from chat. Muscle points still come from workout sessions, not top sets. Training shows Lifts & goals per exercise. Full set tracking can come later on the same exercises.
 - **Why:** goals and PRs need a real model (feedback e51dc70b, 33450487); the owner wants a single source of truth for exercises that the agent can manage and that links to the body map.

@@ -47,6 +47,8 @@ The first top set of an exercise isn't a PR.
 
 The **Lifts & goals** card, under Missing this week: each exercise with a top set or a goal, latest logged first, with its main muscles, best set and estimated max, and each goal's progress.
 
+The **Memories** page (`/memories`, from the chat's header) lists the goals too, in a Workout goals row at the bottom, each with its progress and a Drop goal button.
+
 ## Later
 
 - Tapping a muscle on the body map lists its exercises and bests.

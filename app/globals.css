@@ -2327,6 +2327,41 @@ button.fab {
   font-size: 17px;
 }
 
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* The chat's way to what it remembers: a small pill, not a bare link. */
+.chat-memories {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border-radius: 17px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chat-memories:active {
+  opacity: 0.6;
+}
+
+.chat-memories svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
 .chat-close {
   width: 32px;
   height: 32px;
@@ -5568,4 +5603,342 @@ details[open] .journal-preview {
 .training-lookback-body .workout-editor {
   padding: 0;
   background: none;
+}
+
+/* Memories (app/memories, option C of the mockup): a row per kind with its
+   count, opening in place; a memory opens in a bottom sheet. */
+.memories-groups {
+  display: grid;
+  gap: 10px;
+}
+
+.memories-add {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.memories-add svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.memories-group {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.memories-group-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 16px 0 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.memories-group-head:disabled {
+  cursor: default;
+}
+
+.memories-group-head strong {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.memories-count {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.memories-count.open {
+  background: var(--accent);
+  color: #fff;
+}
+
+.memories-group.muted .memories-count {
+  background: var(--status-ok-soft);
+  color: var(--muted);
+}
+
+.memories-group.muted .memories-group-head strong {
+  color: var(--muted);
+}
+
+.memories-chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #aeaeb2;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.memories-chevron.open {
+  transform: rotate(90deg);
+}
+
+.memories-group ul {
+  margin: 0;
+  padding: 0 16px 8px 68px;
+  list-style: none;
+}
+
+.memories-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 0;
+  border: 0;
+  border-top: 0.5px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.memories-item span {
+  flex: 1;
+}
+
+.memories-item:active,
+.memories-group-head:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+.memory-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.memory-sheet {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 16px calc(24px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--bg);
+}
+
+.memory-sheet-grabber {
+  justify-self: center;
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: #c7c7cc;
+}
+
+.memory-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.memory-sheet-top .text-button {
+  min-height: 44px;
+  padding: 0;
+  font-size: 17px;
+}
+
+.memory-sheet-top .text-button.strong {
+  font-weight: 600;
+}
+
+.memory-sheet-text {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.memory-sheet-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.memory-sheet-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.memory-sheet-actions.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.memory-sheet-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.memory-sheet-actions button.edit {
+  color: var(--accent);
+}
+
+.memory-sheet-actions button.delete {
+  color: var(--bad);
+}
+
+.memory-sheet-actions svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.memory-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.memory-editor .memory-sheet-top span {
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.memory-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.memory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.memory-chips button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.memory-chips button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.memory-areas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.memory-areas legend {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.memory-date {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.memory-date input {
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
 }
