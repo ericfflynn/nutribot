@@ -1,6 +1,6 @@
 # Dreaming and the Memory page (plan)
 
-Status: **plan**, not built (November 28, 2026). Feedback a6c03a58. Builds on [memory.md](memory.md) (v2). To be built once exercises ([exercises.md](exercises.md)) have settled in real use.
+Status: **plan** (November 28, 2026); the Memory page is built (without Overnight and About you, which come with dreaming). Feedback a6c03a58. Builds on [memory.md](memory.md) (v2). To be built once exercises ([exercises.md](exercises.md)) have settled in real use.
 
 ## Why
 

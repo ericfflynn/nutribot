@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { discardDraftAction, newChatAction, saveDraftAction, undoMemoryAction } from "./actions";
@@ -603,7 +605,8 @@ export function ChatThread({
   date,
   today,
   toolbar,
-  prefill
+  prefill,
+  onLeave
 }: {
   date: string;
   today: string;
@@ -612,6 +615,8 @@ export function ChatThread({
   // Text to put in the composer; a new object replaces what's there. With
   // send, it's sent as soon as the thread has loaded.
   prefill?: { text: string; send?: boolean };
+  // Called when a link leaves the thread (Memories), so the sheet closes.
+  onLeave?: () => void;
 }) {
   const router = useRouter();
   const [loaded, setLoaded] = useState(false);
@@ -721,9 +726,18 @@ export function ChatThread({
   return (
     <div className="chat-thread-wrap">
       <header className="chat-header">
-        <button type="button" className="text-button" onClick={startNewChat} disabled={sending || !messages.length}>
-          New chat
-        </button>
+        <div className="chat-header-actions">
+          <button type="button" className="text-button" onClick={startNewChat} disabled={sending || !messages.length}>
+            New chat
+          </button>
+          {/* What the chat remembers, to see and edit (app/memories). */}
+          <Link className="chat-memories" href="/memories" onClick={onLeave}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />
+            </svg>
+            Memories
+          </Link>
+        </div>
         {toolbar}
       </header>
       <div className="chat-thread" ref={threadRef}>
@@ -920,6 +934,7 @@ export function ChatSheet({ date, today }: { date: string; today: string }) {
               date={date}
               today={today}
               prefill={prefill}
+              onLeave={() => setOpen(false)}
               toolbar={
                 <button type="button" className="chat-close" aria-label="Close" onClick={() => setOpen(false)}>
                   ✕

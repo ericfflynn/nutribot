@@ -124,7 +124,7 @@ export function AppShell({
 }: {
   user: SessionUser;
   date: string;
-  active: TabKey;
+  active: TabKey | null; // null for a page off the tab bar (Memories)
   title: string;
   headerAction?: ReactNode;
   children: ReactNode;

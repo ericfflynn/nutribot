@@ -73,6 +73,20 @@ export async function setMemory(db: Queryable, userName: string, id: string, fie
   if (!rowCount) throw new Error("That memory no longer exists.");
 }
 
+// A memory added or edited on the Memory page (app/memories): the owner's,
+// so it's marked told, which also keeps dreaming off it (docs/dreaming.md).
+// An edit keeps the memory's target. Returns the memory's id.
+export async function saveOwnerMemory(db: Queryable, userName: string, id: string | null, fields: Omit<Fields, "target">) {
+  const problem = checkMemory({ ...fields, target: null });
+  if (problem) throw new Error(problem);
+  if (!id) return addMemory(db, userName, { ...fields, target: null }, true);
+  const current = await getMemory(db, userName, id);
+  if (!current) throw new Error("That memory no longer exists.");
+  await setMemory(db, userName, id, { ...fields, target: current.target });
+  await db.query(`update public.chat_memories set told = true where user_name = $1 and id = $2::uuid`, [userName, id]);
+  return id;
+}
+
 // Undo a note: a new memory is forgotten, a change goes back to what it was.
 // A note from before v2 has a v1 kind and no areas: those stay as they are now.
 export async function undoMemoryNote(db: Queryable, userName: string, note: MemoryNote) {
@@ -110,7 +124,8 @@ export const MEMORY_PROMPT = `## Memory
   - They say what they want to reach: a goal.
   - They mention a person, their job or their history for the first time: a fact.
   - They agree with a pattern you or the data point out: a pattern.
-  - They say "remember …": always (told: true), in their meaning.
+  - They say "remember …": always, in their meaning.
+- told is true for what they said themselves (a "remember …", a fact about themselves, a goal or preference they stated) and false for what you inferred. Told memories are theirs: change one only when they explicitly ask (in chat, or on the Memories page).
 - Don't save what's already logged (meals, workouts, habits, journal entries, ailments) or passing details of one day. One memory per call, a sentence that stands on its own, with dates resolved ("Tension at home with their partner since Nov 20; a likely stressor").
 - <memories> holds the core: goals, live situations, chat preferences, and facts while there are few. The rest come with the tools for their area (get_body_state, list_workouts and draft_workout, draft_meal and get_goals, list_habits and draft_habits carry a memories field): follow those preferences. When a person, place or past event comes up that you don't know, search with list_memories.
 - Before saving, check <memories> and the tool results: when one already covers it, update_memory instead of adding a second. When a situation ends or a goal is reached or dropped, mark it resolved; when something is wrong or they ask you to forget it, mark it forgotten.
@@ -151,7 +166,7 @@ export function memoryTools({
       areas,
       follow_up_on: followUp,
       target: targetSchema,
-      told: z.boolean().describe("True when they asked you to remember it.")
+      told: z.boolean().describe("True when they said it themselves: asked you to remember it, or stated it (a fact about themselves, a goal, how they like things). False when you inferred it from the conversation or their data.")
     },
     async (args) => {
       const fields = { kind: args.kind, content: args.content.trim(), followUpOn: args.follow_up_on, areas: [...new Set(args.areas)], target: args.target };
