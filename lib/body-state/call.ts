@@ -28,6 +28,9 @@ export type PlannedDay = {
   accessory?: TrackedMuscle[];
   note?: string; // why this day, a sentence
   plan?: string; // the first evening's text-only plan
+  // The owner planned this day themselves (added Nov 28, 2026): later calls
+  // keep it as they said unless their body or the guardrails say otherwise.
+  theirs?: boolean;
 };
 
 export type Guardrails = {
@@ -232,7 +235,8 @@ export const callShape = {
         headline: z.string().min(3).max(60).describe('Like today\'s: "Push day", "Rest or a walk".'),
         work: z.array(z.object({ muscle, intensity: z.enum(INTENSITIES) })).describe("The muscles to train and how hard; empty on a rest, walk, mobility or cardio day."),
         accessory: z.array(muscle).describe("A light finisher or two, or empty."),
-        note: z.string().min(10).max(200).describe("Why this day, one sentence: what it closes out, what it waits on.")
+        note: z.string().min(10).max(200).describe("Why this day, one sentence: what it closes out, what it waits on."),
+        theirs: z.boolean().optional().describe("True when the owner planned this day themselves (in chat, or from <their_plan>); false or left out for your own suggestion.")
       })
     )
     .max(6)
@@ -249,7 +253,9 @@ How to decide:
 - A rest or easy day is a good call when the body needs it; say what kind of movement still helps (a walk, mobility).
 - Strength muscles take an intensity each, never above their guardrail.
 - Heart-rate zone goals (training.zones: this week's workout minutes per zone against the weekly goal, the usual week, the pace): plan cardio toward them. When moderate, vigorous or peak is behind pace and the body allows it, a cardio day or a cardio finisher fits: a steady run or ride for moderate, intervals (4 × 4 minutes hard) for vigorous and peak. Say which zone it's for in the note. Lifting earns little of it. Don't chase minutes on a rest or easy day.
-- Close out the week. Each muscle's goal is ${WEEKLY_TARGET_POINTS} points by Sunday (training.muscles[].points7 is this calendar week so far; light earns ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points}). <week> lists the days left after today and the muscles still short. Plan today and each day left so every short muscle gets there by Sunday, as far as the body allows: with few days left, round several short muscles out in one session (one day left with chest, biceps and calves short: that day trains all three). A muscle needs its recovery before it's trained again (light ${INTENSITY_RULES.light.recoveryDays} day, medium ${INTENSITY_RULES.medium.recoveryDays}, hard ${INTENSITY_RULES.hard.recoveryDays}; readyIn says when each is ready), so pick today's intensities with the later days in mind. When more is short than the days and recovery allow, put first the muscles that also missed last week (lastWeek under ${WEEKLY_TARGET_POINTS}): chest short both weeks comes before back that was done last week. Fill week with each day left, planned like today (headline, muscles with intensities, finisher, a sentence on why); it's a plan, not a promise, and tomorrow's call starts again from what happened. Never push past what recovery, illness or an injury allows to hit a number.
+- Their plan comes first. They lead their own training; you suggest only where they haven't planned. <their_plan>, when present, holds the days they planned themselves (said in chat): its entry for today is today's call, and every later day goes into week as they planned it, with theirs true. Change one of their days only when their body, an ailment or the guardrails say so (sore, sick, red), and then say why in a sentence and change as little as you can. Don't rebuild their week or swap their days around to fit points.
+- Plan like they would: spacing and soreness first, points second. Don't hit a muscle or region again within 2-3 days of working it, or while it's sore: shoulders sore from chest or back means no side delts. A muscle needs its recovery before it's trained again (light ${INTENSITY_RULES.light.recoveryDays} day, medium ${INTENSITY_RULES.medium.recoveryDays}, hard ${INTENSITY_RULES.hard.recoveryDays}; readyIn says when each is ready); that's the least, not the target.
+- Weekly points are a rough guide, not the goal: ${WEEKLY_TARGET_POINTS} points per muscle by Sunday (training.muscles[].points7 is this calendar week so far; light earns ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points}). <week> lists the days left after today and the muscles still short. For the days they haven't planned, a short muscle that's rested and not sore is a good pick, and one short both weeks (lastWeek under ${WEEKLY_TARGET_POINTS}) comes first. Leave a muscle short rather than train it too soon, stack it into a crowded session or add a second session for it. Fill week with each day left (headline, muscles with intensities, finisher, a sentence on why); it's a plan, not a promise, and tomorrow's call starts again from what happened and from their plan.
 - Their preferences (<memories>, kind preference) are their own rules for how they like to train ("no pull day right after a heavy chest day"): follow them in today and every planned day, unless their body or an ailment says otherwise, and then say why. When a memory (a preference, a goal, a situation) shaped the call, name it in reasons ("you don't like pull after heavy chest, so legs today").
 - Open ailments (physical.ailments.open) are yours to weigh. Illness is already in the guardrails, and so is a bad (3) injury, which rests the whole region of its muscles. For a mild or hurting injury or pain, guardrails.ailments lists the muscles whose training loads it; decide how much to spare them from its severity, its day and trend (reportedOn, the days in the journal), what they wrote about it, and what's due. Usually that means skipping them or keeping them light for a few days (light rehab work is fine) and training something else; think about cardio that loads it too (running on a sore knee). Say how the plan treats each one in ailments, and name them in the note.
 
@@ -277,7 +283,8 @@ export function toCall(args: Submitted, source: DailyCall["source"], madeAt: str
       headline: item.headline.trim(),
       work: item.work,
       accessory: [...new Set(item.accessory)],
-      note: item.note.trim()
+      note: item.note.trim(),
+      ...(item.theirs ? { theirs: true } : {})
     })),
     ask: args.ask?.trim() || null,
     source,
@@ -336,15 +343,36 @@ export function callMemories(memories: Memory[], date: string) {
   return picked.length ? `<memories>\n${picked.map((memory) => memoryLine(memory)).join("\n")}\n</memories>` : "";
 }
 
+// The days the owner planned themselves, from the latest call earlier this
+// week that has a week plan: today's and the days after it. Each call copies
+// them forward (theirs true), so a plan given on Monday still holds on Friday.
+export async function theirPlan(db: Pick<Pool, "query">, userName: string, date: string): Promise<PlannedDay[]> {
+  const start = weekStartOf(date);
+  const { rows } = await db.query<{ date: string; call: DailyCall }>(
+    `
+    select distinct on (state_date) to_char(state_date, 'YYYY-MM-DD') as date, call
+    from public.body_states
+    where user_name = $1 and state_date >= $2::date and state_date < $3::date and call is not null
+    order by state_date desc, version desc
+    `,
+    [userName, start, date]
+  );
+  const latest = rows.find((row) => row.call.week?.length);
+  if (!latest) return [];
+  const ahead = new Set([weekdayShort.format(new Date(`${date}T00:00:00Z`)), ...weekDaysLeft(date)]);
+  return (latest.call.week ?? []).filter((item) => item.theirs && ahead.has(item.day));
+}
+
 // Claude's call for a day, or the rules' when Claude fails or breaks a limit.
 export async function makeCall(db: Pool, userName: string, state: BodyState, sources: BodySources, guardrails: Guardrails): Promise<DailyCall> {
   const madeAt = localDateTime();
   const fallback = rulesCall(state, madeAt);
   const date = state.meta.date;
   try {
-    const [journal, memories] = await Promise.all([
+    const [journal, memories, planned] = await Promise.all([
       listJournalEntries(db, userName, addDays(date, -3), date),
-      listMemories(db, userName)
+      listMemories(db, userName),
+      theirPlan(db, userName, date)
     ]);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
     let made: DailyCall | null = null;
@@ -356,6 +384,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
         `<guardrails>\n${JSON.stringify(guardrails)}\n</guardrails>`,
         `<rule_based_pick>\n${JSON.stringify(fallback)}\n</rule_based_pick>`,
         `<week>\n${JSON.stringify(weekContext(state, guardrails, sources))}\n</week>`,
+        planned.length ? `<their_plan>\n${JSON.stringify(planned)}\n</their_plan>` : "",
         lastEntries.length
           ? `<journal>\n${lastEntries.map((entry) => `${entry.date} ${entry.kind}: ${entry.body}`).join("\n")}\n</journal>`
           : "",

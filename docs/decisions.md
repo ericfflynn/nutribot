@@ -2,6 +2,33 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-11-28
+
+### Exercises are the source of truth; top sets and goals hang off them
+- **Decided:** an `exercises` list the chat fully manages (create, update, merge, delete), each with aliases, a measure (weight × reps, bodyweight reps, hold) and its muscles by the body map's names. Notable top sets and goals belong to one exercise each. The list starts empty and grows from chat. Muscle points still come from workout sessions, not top sets. Training shows Lifts & goals per exercise. Full set tracking can come later on the same exercises.
+- **Why:** goals and PRs need a real model (feedback e51dc70b, 33450487); the owner wants a single source of truth for exercises that the agent can manage and that links to the body map.
+- **Instead of:** a loose `performances` log keyed by exercise name, and lift goals as memory targets (both built and replaced the same day); seeding a catalog of common lifts; top sets earning muscle points (double counting).
+
+### No to-do list in the app
+- **Decided:** the app doesn't keep the owner's personal to-dos. The feedback list stays for app work only: bugs, ideas and changes.
+- **Why:** to-dos mixed in with app bugs don't make sense, and a to-do list isn't worth managing here (November 28, 2026). "Remind me Tuesday" still works as a memory's follow-up day.
+- **Instead of:** a `todo` kind in `app_feedback` (built and removed the same day); a separate to-do table.
+
+### Recovery: a robust HRV baseline, and resting HR can't offset bad HRV
+- **Decided:** recovery judges HRV (on a log scale, 80% of the score) and resting HR against the 30-day median and typical spread, and a low resting HR no longer makes up for a down HRV ([scores.md](scores.md#recovery)).
+- **Why:** the morning after 7 beers, HRV less than half its usual, scored 54 yellow; the owner expected red (feedback f1d058ad). It's now 19.
+- **Instead of:** only reweighting HRV, which still left that morning yellow.
+
+### The owner leads training; points are a guide
+- **Decided:** the owner plans their own training. Days they plan in chat are stored in the call's week with `theirs` true and carried forward by each morning's call (`theirPlan` in `lib/body-state/call.ts`); the coach fills only the days they left open and changes one of theirs only when their body, an ailment or the guardrails say so. Planning puts spacing and soreness first (no muscle or region again within 2-3 days, no side delts on sore shoulders); 4 points a muscle a week is a rough guide, and a muscle can stay short.
+- **Why:** the planner scheduled a second pull session 3 days after pull and side delts on sore shoulders to chase points, and each morning's call rebuilt the week without seeing the plan the owner gave in chat (feedback 22d365c3, 9ad24bbb).
+- **Instead of:** planning every day left so each muscle reaches 4 points by Sunday; a hard-coded spacing guardrail.
+
+### The chat starts from the last week, not only from memories
+- **Decided:** every chat turn carries `<recent_days>`: the last 7 days of stored body-state headlines (earlier days only what wasn't good) and 14 days of journal entries, about 1.4k tokens.
+- **Why:** on November 26 the chat said it barely knew the owner after months of logging, until they pushed it to read their journal and habits (feedback b3416b4d).
+- **Instead of:** relying on Claude to call the tools first (it didn't); loading months of raw history into every turn.
+
 ## 2026-11-24
 
 ### Memory v2: kinds with their own life, areas that say where they're used

@@ -10,6 +10,7 @@ import { listHealthWorkouts, type HealthWorkout } from "@/lib/health/queries";
 import { getPool, getUserGoals } from "@/lib/supabase";
 import { listSoreness } from "@/lib/body-log";
 import { getBodyState } from "@/lib/body-state/load";
+import { bestOf, goalProgress, listExerciseGoals, listExercises, listTopSets, setLine } from "@/lib/exercises";
 import { isPossibleDuplicate, type WorkoutRecord } from "@/lib/health/dedupe-rules";
 import {
   ACTIVITY_LABELS,
@@ -133,15 +134,35 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [sessions, fitbit, healthWorkouts, soreness, body, zoneBounds, goals] = await Promise.all([
+  const [sessions, fitbit, healthWorkouts, soreness, body, zoneBounds, goals, exercises, topSets, exerciseGoals] = await Promise.all([
     listWorkoutSessions(db, user.name, start, today),
     listFitbitWorkouts(db, user.name, start, today),
     listHealthWorkouts(user.name, start, today),
     listSoreness(db, user.name, addDays(today, -14), today),
     getBodyState(db, user.name, today),
     getZoneBounds(user.name, today),
-    getUserGoals(user.name, db)
+    getUserGoals(user.name, db),
+    listExercises(db, user.name),
+    listTopSets(db, user.name),
+    listExerciseGoals(db, user.name)
   ]);
+  // Lifts & goals: each exercise with a top set or a goal, most recently
+  // logged first, with its best set and its goals' progress.
+  const lifts = exercises
+    .map((exercise) => {
+      const own = topSets.filter((item) => item.exerciseId === exercise.id);
+      return {
+        exercise,
+        best: bestOf(own),
+        lastDate: own.at(-1)?.date ?? "",
+        goals: exerciseGoals
+          .filter((goal) => goal.exerciseId === exercise.id)
+          .map((goal) => ({ id: goal.id, label: setLine(goal), progress: goalProgress(goal, own) }))
+      };
+    })
+    .filter((item) => item.best || item.goals.length)
+    .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+  const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
   // Heart-rate zones: this calendar week's watch workouts so far, and the
   // average week over the 4 full weeks before, ignored recordings left out.
   const zoneWeek = currentWeekToDate(today);
@@ -318,6 +339,39 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
           </>
         ) : (
           <p className="footnote">Every muscle has 3 points or more this week.</p>
+        )}
+      </section>
+
+      <section className="card training-lifts" aria-label="Lifts and goals">
+        <div className="card-heading">
+          <h2 className="card-title">Lifts & goals</h2>
+        </div>
+        {lifts.length ? (
+          <ul className="training-lifts-list">
+            {lifts.map(({ exercise, best, goals: targets }) => (
+              <li key={exercise.id}>
+                <div className="training-lift-head">
+                  <span>
+                    <strong>{exercise.name}</strong>
+                    <small>{exercise.primary.join(", ")}</small>
+                  </span>
+                  {best ? (
+                    <span className="training-lift-best">
+                      {best.line} · {shortDate(best.date)}
+                      {best.estimatedMax ? <small>est. max {best.estimatedMax}</small> : null}
+                    </span>
+                  ) : null}
+                </div>
+                {targets.map((goal) => (
+                  <p key={goal.id} className={goal.progress.reached ? "training-lift-goal reached" : "training-lift-goal"}>
+                    Goal {goal.label}: {goal.progress.line}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="footnote">Tell the chat a top set (&ldquo;hit 275x3 on squat&rdquo;) or a goal (&ldquo;I want 3 dead hangs of 30 seconds&rdquo;) to track it here.</p>
         )}
       </section>
 

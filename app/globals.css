@@ -3106,9 +3106,11 @@ button.fab {
 
 
 
+/* A full-size tap target: at padding 0 it was a 17px strip that missed taps. */
 .workout-edit-toggle {
   justify-self: start;
-  padding: 0;
+  min-height: 44px;
+  padding: 0 16px 0 0;
   border: 0;
   cursor: pointer;
   font: inherit;
@@ -5387,6 +5389,74 @@ details[open] .journal-preview {
   margin: 0;
 }
 
+/* Lifts & goals: each exercise with its best set and goals */
+.training-lifts {
+  gap: 8px;
+}
+
+.training-lifts .card-title,
+.training-lifts .footnote {
+  margin: 0;
+}
+
+.training-lifts-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.training-lifts-list li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--line);
+}
+
+.training-lifts-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.training-lift-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.training-lift-head > span:first-child {
+  display: grid;
+  gap: 1px;
+}
+
+.training-lift-head strong {
+  font-size: 15px;
+}
+
+.training-lift-head small,
+.training-lift-best small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.training-lift-best {
+  display: grid;
+  justify-items: end;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.training-lift-goal {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.training-lift-goal.reached {
+  color: var(--accent);
+}
+
 /* Last 7 days: one row per day, newest first */
 .training-lookback ol {
   display: grid;
@@ -5486,4 +5556,16 @@ details[open] .journal-preview {
 
 .training-lookback li {
   scroll-margin-top: 80px;
+}
+
+/* Editing a workout: the day's label goes on top so the editor gets the
+   row's full width, and it sits flat in the card instead of a box in a box. */
+.training-lookback li:has(.workout-editor) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.training-lookback-body .workout-editor {
+  padding: 0;
+  background: none;
 }

@@ -434,6 +434,8 @@ Built November 6, 2026 as `guardrailsOf` in `lib/body-state/call.ts`, with two c
 
 What to do today: Claude's judgment inside the guardrails, as a structured object validated with Zod.
 
+The owner leads: days they plan in chat are kept in `week` with `theirs` true, and each morning's call reads them (`<their_plan>`, from the latest call earlier in the week) and keeps them, changing one only when the body or the guardrails say so. The coach plans only the days left open, spacing and soreness first; weekly points are a guide (decision of November 28, 2026).
+
 ```ts
 type DailyCall = {
   kind: "rest" | "walk" | "mobility" | "cardio" | "strength";

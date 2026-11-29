@@ -16,10 +16,19 @@ export type RecoveryScore = {
   day: string;
 };
 
-function stats(values: number[]) {
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return { mean, sd: Math.sqrt(variance) };
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+// A robust baseline: the median, and the typical spread around it (the
+// median absolute deviation, scaled to match an SD on normal data), so a few
+// wild nights (HRV 13 or 113) don't make every real drop look ordinary.
+function baseline(values: number[], minSpread: number) {
+  const center = median(values);
+  const spread = 1.4826 * median(values.map((value) => Math.abs(value - center)));
+  return { center, spread: Math.max(spread, minSpread) };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -32,13 +41,20 @@ export function recoveryBand(score: number): RecoveryBand {
 }
 
 // Recovery for the latest day with HRV and resting heart rate:
-//   1. z-scores against the previous 30 days: HRV above baseline is good,
-//      resting heart rate below baseline is good.
-//   2. physiology = 60 + 25 * (0.65 * z_hrv + 0.35 * z_rhr), clamped to 1-99
+//   1. z-scores against a robust baseline of the previous 30 days (median and
+//      typical spread; HRV on a log scale, as it's usually analysed): HRV
+//      above baseline is good, resting heart rate below baseline is good.
+//      When HRV is down, a low resting heart rate can't make up for it.
+//   2. physiology = 60 + 25 * (0.8 * z_hrv + 0.2 * z_rhr), clamped to 1-99
 //      (HRV weighted most, as Whoop describes; a typical day centers at 60 so
 //      a normal day with full sleep lands near the green line).
 //   3. recovery = 80% physiology + 20% that night's sleep score (sleepOn).
 // Returns null until there are MIN_BASELINE_DAYS of history.
+const HRV_WEIGHT = 0.8;
+// Floors on the spread, so a run of identical days can't make a tiny change huge.
+const MIN_HRV_SPREAD = 0.05; // log units, about 5%
+const MIN_RHR_SPREAD = 1; // bpm
+
 export function recoveryScore(days: HealthDay[], sleepOn: (date: string) => number | null): RecoveryScore | null {
   const index = days.map((day) => day.hrvMs != null && day.restingHr != null).lastIndexOf(true);
   if (index < 0) {
@@ -52,11 +68,12 @@ export function recoveryScore(days: HealthDay[], sleepOn: (date: string) => numb
   }
 
   const today = days[index];
-  const hrv = stats(hrvHistory);
-  const rhr = stats(rhrHistory);
-  const zHrv = hrv.sd > 0 ? ((today.hrvMs as number) - hrv.mean) / hrv.sd : 0;
-  const zRhr = rhr.sd > 0 ? (rhr.mean - (today.restingHr as number)) / rhr.sd : 0;
-  const physiology = clamp(60 + 25 * (0.65 * zHrv + 0.35 * zRhr), 1, 99);
+  const hrv = baseline(hrvHistory.map(Math.log), MIN_HRV_SPREAD);
+  const rhr = baseline(rhrHistory, MIN_RHR_SPREAD);
+  const zHrv = (Math.log(today.hrvMs as number) - hrv.center) / hrv.spread;
+  const zRhrRaw = (rhr.center - (today.restingHr as number)) / rhr.spread;
+  const zRhr = zHrv < 0 ? Math.min(zRhrRaw, 0) : zRhrRaw;
+  const physiology = clamp(60 + 25 * (HRV_WEIGHT * zHrv + (1 - HRV_WEIGHT) * zRhr), 1, 99);
 
   const sleep = sleepOn(today.day);
   const score = Math.round(sleep == null ? physiology : 0.8 * physiology + 0.2 * sleep);

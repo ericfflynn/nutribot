@@ -32,6 +32,7 @@ import {
   listJournalEntries,
   listJournalTags,
   ratingLabel,
+  type JournalEntry,
   type JournalInput,
   type JournalKind,
   type Rating
@@ -132,6 +133,16 @@ function text(value: unknown) {
 
 function errorText(message: string) {
   return { ...text(message), isError: true };
+}
+
+// One journal entry for the chat: date, kind, id, ratings, tags, their words.
+export function describeJournalEntry(entry: JournalEntry) {
+  const ratings = (Object.entries(entry.ratings) as [Rating, number | null][])
+    .filter(([, value]) => value != null)
+    .map(([name, value]) => `${name} ${value} (${ratingLabel(name, value!)})`)
+    .join(", ");
+  const tags = entry.tags.length ? ` [${entry.tags.join(", ")}]` : "";
+  return `${entry.date} ${entry.kind} (id ${entry.id})${ratings ? ` (${ratings})` : ""}${tags}: ${entry.body}`;
 }
 
 function describeHabit(habit: Habit) {
@@ -418,16 +429,7 @@ export function checkinTools(context: {
       const entries = await listJournalEntries(db, userName, args.start_date, args.end_date);
       if (!entries.length) return text("No journal entries in that range.");
       return text(
-        entries
-          .map((entry) => {
-            const ratings = (Object.entries(entry.ratings) as [Rating, number | null][])
-              .filter(([, value]) => value != null)
-              .map(([name, value]) => `${name} ${value} (${ratingLabel(name, value!)})`)
-              .join(", ");
-            const tags = entry.tags.length ? ` [${entry.tags.join(", ")}]` : "";
-            return `${entry.date} ${entry.kind} (id ${entry.id})${ratings ? ` (${ratings})` : ""}${tags}: ${entry.body}`;
-          })
-          .join("\n")
+        entries.map(describeJournalEntry).join("\n")
       );
     },
     { annotations: { readOnlyHint: true } }

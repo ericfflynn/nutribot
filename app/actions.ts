@@ -30,6 +30,7 @@ import {
 import { deleteJournalEntry, listJournalTags, overwriteJournalEntry, saveJournalEntry, updateJournalEntry } from "@/lib/journal";
 import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
+import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
   deletePushSubscription,
@@ -422,6 +423,15 @@ export async function saveDraftAction(
       } else if (stored.type === "habit") {
         savedId = await saveHabit(client, user.name, stored.habit, stored.habit_id);
         saved = { ...stored, saved_id: savedId };
+      } else if (stored.type === "exercise" || stored.type === "top_set" || stored.type === "exercise_goal") {
+        savedId =
+          stored.type === "exercise"
+            ? await saveExerciseDraft(client, user.name, stored)
+            : stored.type === "top_set"
+              ? await saveTopSetDraft(client, user.name, stored)
+              : await saveExerciseGoalDraft(client, user.name, stored);
+        saved = { ...stored, saved_id: savedId };
+        revalidatePath("/training");
       } else if (stored.type === "memory") {
         throw new Error("Memories save on their own.");
       } else {
