@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { dropExerciseGoalAction, saveMemoryAction } from "./actions";
+import { saveMemoryAction } from "./actions";
 import { MEMORY_AREAS, type Memory, type MemoryArea, type MemoryKind, type MemoryStatus } from "@/lib/memories-core";
 
 // The Memories page (docs/dreaming.md#the-memory-page), option C of the
@@ -81,14 +81,11 @@ function metaLine(memory: Memory) {
     .join(" · ");
 }
 
-// A workout goal (an exercise goal, lib/exercises.ts) as the page shows it.
-export type WorkoutGoal = { id: string; title: string; progress: string; reached: boolean };
+type Sheet = { mode: "view"; memory: Memory } | { mode: "edit"; memory: Memory } | { mode: "add" } | null;
 
-type Sheet = { mode: "view"; memory: Memory } | { mode: "edit"; memory: Memory } | { mode: "add" } | { mode: "workout"; goal: WorkoutGoal } | null;
+type GroupKey = MemoryKind | "past";
 
-type GroupKey = MemoryKind | "workout" | "past";
-
-export function MemoriesView({ live, past, workoutGoals }: { live: Memory[]; past: Memory[]; workoutGoals: WorkoutGoal[] }) {
+export function MemoriesView({ live, past }: { live: Memory[]; past: Memory[] }) {
   const [open, setOpen] = useState<Partial<Record<GroupKey, boolean>>>({});
   const [sheet, setSheet] = useState<Sheet>(null);
   const toggle = (key: GroupKey) => setOpen((current) => ({ ...current, [key]: !current[key] }));
@@ -111,13 +108,6 @@ export function MemoriesView({ live, past, workoutGoals }: { live: Memory[]; pas
             onPick={(id) => setSheet({ mode: "view", memory: live.find((memory) => memory.id === id)! })}
           />
         ))}
-        <Group
-          title="Workout goals"
-          items={workoutGoals.map((goal) => ({ id: goal.id, label: goal.title }))}
-          open={!!open.workout}
-          onToggle={() => toggle("workout")}
-          onPick={(id) => setSheet({ mode: "workout", goal: workoutGoals.find((goal) => goal.id === id)! })}
-        />
         {past.length ? (
           <Group
             title="Over or deleted"
@@ -201,37 +191,7 @@ function MemorySheet({ sheet, onChange }: { sheet: NonNullable<Sheet>; onChange:
     <div className="memory-sheet-backdrop" onClick={close}>
       <section className="memory-sheet" role="dialog" aria-modal="true" aria-label="Memory" onClick={(event) => event.stopPropagation()}>
         <span className="memory-sheet-grabber" aria-hidden="true" />
-        {sheet.mode === "workout" ? (
-          <>
-            <div className="memory-sheet-top">
-              <span>Workout goal</span>
-              <button type="button" className="text-button" onClick={close}>
-                Done
-              </button>
-            </div>
-            <p className="memory-sheet-text">{sheet.goal.title}</p>
-            <p className="memory-sheet-meta">{sheet.goal.progress[0].toUpperCase() + sheet.goal.progress.slice(1)}. Log top sets in chat.</p>
-            {error ? <p className="workout-editor-error">{error}</p> : null}
-            <div className="memory-sheet-actions single">
-              <button
-                type="button"
-                className="delete"
-                disabled={busy}
-                onClick={async () => {
-                  if (!confirmDelete) return setConfirmDelete(true);
-                  setBusy(true);
-                  const result = await dropExerciseGoalAction(sheet.goal.id);
-                  setBusy(false);
-                  if (!result.ok) return setError(result.error);
-                  close();
-                  router.refresh();
-                }}
-              >
-                {confirmDelete ? "Sure?" : "Drop goal"}
-              </button>
-            </div>
-          </>
-        ) : sheet.mode === "view" ? (
+        {sheet.mode === "view" ? (
           <>
             <div className="memory-sheet-top">
               <span>{KIND_NAMES[sheet.memory.kind]}</span>

@@ -342,38 +342,6 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
         )}
       </section>
 
-      <section className="card training-lifts" aria-label="Lifts and goals">
-        <div className="card-heading">
-          <h2 className="card-title">Lifts & goals</h2>
-        </div>
-        {lifts.length ? (
-          <ul className="training-lifts-list">
-            {lifts.map(({ exercise, best, goals: targets }) => (
-              <li key={exercise.id}>
-                <div className="training-lift-head">
-                  <span>
-                    <strong>{exercise.name}</strong>
-                    <small>{exercise.primary.join(", ")}</small>
-                  </span>
-                  {best ? (
-                    <span className="training-lift-best">
-                      {best.line} · {shortDate(best.date)}
-                      {best.estimatedMax ? <small>est. max {best.estimatedMax}</small> : null}
-                    </span>
-                  ) : null}
-                </div>
-                {targets.map((goal) => (
-                  <p key={goal.id} className={goal.progress.reached ? "training-lift-goal reached" : "training-lift-goal"}>
-                    Goal {goal.label}: {goal.progress.line}
-                  </p>
-                ))}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="footnote">Tell the chat a top set (&ldquo;hit 275x3 on squat&rdquo;) or a goal (&ldquo;I want 3 dead hangs of 30 seconds&rdquo;) to track it here.</p>
-        )}
-      </section>
 
       <section className="card training-lookback" aria-label={lookbackTitle} id="workouts">
         <div className="card-heading">
@@ -430,6 +398,39 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             Earlier
           </a>
         ) : null}
+      </section>
+
+      <section className="card training-lifts" aria-label="Lifts and goals">
+        <div className="card-heading">
+          <h2 className="card-title">Lifts & goals</h2>
+        </div>
+        {lifts.length ? (
+          <ul className="training-lifts-list">
+            {lifts.map(({ exercise, best, goals: targets }) => (
+              <li key={exercise.id}>
+                <div className="training-lift-head">
+                  <span>
+                    <strong>{exercise.name}</strong>
+                    <small>{exercise.primary.join(", ")}</small>
+                  </span>
+                  {best ? (
+                    <span className="training-lift-best">
+                      {best.line} · {shortDate(best.date)}
+                      {best.estimatedMax ? <small>est. max {best.estimatedMax}</small> : null}
+                    </span>
+                  ) : null}
+                </div>
+                {targets.map((goal) => (
+                  <p key={goal.id} className={goal.progress.reached ? "training-lift-goal reached" : "training-lift-goal"}>
+                    Goal {goal.label}: {goal.progress.line}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="footnote">Tell the chat a top set (&ldquo;hit 275x3 on squat&rdquo;) or a goal (&ldquo;I want 3 dead hangs of 30 seconds&rdquo;) to track it here.</p>
+        )}
       </section>
 
       {ignoredWorkouts.length ? (

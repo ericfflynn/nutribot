@@ -30,7 +30,7 @@ import {
 import { deleteJournalEntry, listJournalTags, overwriteJournalEntry, saveJournalEntry, updateJournalEntry } from "@/lib/journal";
 import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
-import { dropExerciseGoal, saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
+import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
   deletePushSubscription,
@@ -294,19 +294,6 @@ export async function saveMemoryAction(id: string | null, input: unknown): Promi
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save it." };
   }
   revalidatePath("/memories");
-  return { ok: true };
-}
-
-// Drop a workout goal from the Memories page (lib/exercises.ts).
-export async function dropExerciseGoalAction(goalId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getSessionUser();
-  const db = getPool();
-  if (!user) return { ok: false, error: "Log in again." };
-  if (!db) return { ok: false, error: "DATABASE_URL is required." };
-  if (!z.string().uuid().safeParse(goalId).success) return { ok: false, error: "That goal doesn't exist." };
-  if (!(await dropExerciseGoal(db, user.name, goalId))) return { ok: false, error: "That goal no longer exists." };
-  revalidatePath("/memories");
-  revalidatePath("/training");
   return { ok: true };
 }
 

@@ -245,15 +245,6 @@ export async function saveExerciseGoalDraft(db: Queryable, userName: string, dra
   return rows[0].id;
 }
 
-// Drop a goal (the Memories page's "Drop goal"); false when it's gone.
-export async function dropExerciseGoal(db: Queryable, userName: string, goalId: string) {
-  const { rowCount } = await db.query(
-    `update public.exercise_goals set status = 'dropped', resolved_at = coalesce(resolved_at, now()) where id = $1::uuid and user_name = $2`,
-    [goalId, userName]
-  );
-  return (rowCount ?? 0) > 0;
-}
-
 // ---------- Chat tools ----------
 
 export const EXERCISE_TOOLS = ["list_exercises", "draft_exercise", "draft_top_set", "draft_exercise_goal"];
