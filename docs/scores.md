@@ -47,21 +47,24 @@ sleep score = 0.7 × duration % + 0.3 × consistency          (duration % alone 
 For the latest day that has both HRV and resting heart rate:
 
 ```
-z_hrv = (today's HRV - 30-day mean HRV) / 30-day SD of HRV
-z_rhr = (30-day mean RHR - today's RHR) / 30-day SD of RHR     (lower RHR is good)
-physiology = clamp(60 + 25 × (0.65 × z_hrv + 0.35 × z_rhr), 1, 99)
-recovery = 0.8 × physiology + 0.2 × sleep score                 (physiology alone if no sleep)
+baseline   = the 30 days before: median, and spread = 1.4826 × median absolute deviation
+z_hrv = (ln today's HRV - median ln HRV) / spread of ln HRV        (spread at least 0.05)
+z_rhr = (median RHR - today's RHR) / spread of RHR                 (lower RHR is good; spread at least 1 bpm)
+         when z_hrv < 0, z_rhr can't be above 0
+physiology = clamp(60 + 25 × (0.8 × z_hrv + 0.2 × z_rhr), 1, 99)
+recovery = 0.8 × physiology + 0.2 × sleep score                     (physiology alone if no sleep)
 band = green ≥ 67, yellow ≥ 34, else red
 ```
 
 - **Baseline:** the 30 days before the scored day; it needs at least 7 days with data (`MIN_BASELINE_DAYS`), otherwise the dial says "Needs a week of data".
-- **HRV vs RHR weight (0.65 / 0.35):** Whoop says HRV matters most; the exact split is a judgment call.
+- **Robust baseline, HRV on a log scale, HRV 80%, no offset (November 28, 2026):** the morning after 7 beers (HRV 28 against a usual 63) scored 54, yellow. The owner's HRV swings widely (13 to 113 ms in a month), so mean and SD made a halving look like a modest dip (−1.6 SD), and resting HR, below its average every day for two weeks, added about 15 points that cancelled it. Median and median absolute deviation ignore the wild nights; log HRV is how HRV is usually analysed (it's skewed); a good resting HR no longer makes up for a bad HRV. That day is now 19, red. Over mid-Aug to Nov 2026: typical day 57 → 58, red days 10% → 16% (mostly heavy-drinking mornings), the best days unchanged (98 → 97). Tried and not taken: only reweighting HRV (0.8 / 0.2) and only removing the offset; neither got that morning out of yellow (45).
+- **Before November 28, 2026:** mean and SD of raw HRV and RHR, weighted 0.65 / 0.35, with resting HR able to offset HRV.
 - **Center at 60:** started at 50, but then an ordinary day landed mid-yellow. At 60, a typical day with full sleep scores about 68, right at the green line, and it takes a clearly worse-than-usual morning to drop into yellow.
-- **25 points per SD:** a day one SD better than usual on both inputs moves physiology up 25 points.
-- **Sleep at 20%:** keeps a short night visible without letting sleep swamp the physiological signal. Since October 31, 2026 it's the sleep score rather than asleep / 8 h; that moved recovery by about −1 point on average (at most −2) over Sep-Oct 2026, and no day changed band.
+- **25 points per unit:** a day one spread better than usual on both inputs moves physiology up 25 points.
+- **Sleep at 20%:** keeps a short night visible without letting sleep swamp the physiological signal. Since October 31, 2026 it's the sleep score rather than asleep / 8 h.
 
-Example (synthetic): baseline HRV 80 ± 10 ms, RHR 62 ± 2 bpm. Today HRV 90 ms (z +1.0), RHR 61 bpm (z +0.5), sleep score 94.
-physiology = 60 + 25 × (0.65 + 0.175) = 80.6 → recovery = 0.8 × 80.6 + 0.2 × 94 = **83%, green**.
+Example (synthetic): baseline HRV median 80 ms (spread 0.12 in ln), RHR median 62 ± 2 bpm. Today HRV 90 ms (z +0.98), RHR 61 bpm (z +0.5), sleep score 94.
+physiology = 60 + 25 × (0.8 × 0.98 + 0.2 × 0.5) = 82.1 → recovery = 0.8 × 82.1 + 0.2 × 94 = **84%, green**.
 
 Not used yet: respiratory rate and SpO2 (both synced), which Whoop also considers.
 
@@ -82,6 +85,7 @@ band         = all out ≥ 18, strenuous ≥ 14, moderate ≥ 10, else light
 
 - **Heart rate plus perceived effort:** heart load alone runs about 1.2 × minutes for the owner's lifting, pilates and yoga whatever the RPE, so a hard session and an easy one of the same length scored the same. Session RPE (Foster's RPE × minutes, a standard training-load measure) adds the effort. The 0.2 scale makes an RPE 6 ("solid") session match its heart load on the owner's data (24 logged sessions, Sep–Oct 2026); harder sessions score above it, easier ones below. Watch workouts with nothing logged, or logged without an RPE, use heart load only. Muscle volume (light / medium / hard per muscle) is tracked on the Training tab, not in strain.
 - **Day = sum of its parts:** the day's load is every watch workout's load plus what the rest of the day added, so a day never scores below a workout in it. Fitbit's daily zone totals have no light zone, so before October 17, 2026 the day was scored from those totals alone and long light-zone workouts (a 2-hour golf round: workout 11.3, day 7.9) mostly vanished from it.
+- **Zone points, not minutes (fixed November 28, 2026):** Google Health's daily `sumInCardioHeartZone` and `sumInPeakHeartZone` are Fitbit Active Zone Minutes, which credit 2 per minute in those zones (fat burn credits 1). Every value was even and each was exactly twice the workouts' vigorous and peak minutes, so day strain counted cardio outside workouts that never happened (November 25: 17.1 with 12.9 from the workout; 13.8 once fixed). `health_daily` halves them, so the columns are minutes; the raw records keep what Google sent. Over July-November 2026 day strain fell 0.75 on average (at most 4.5), and strenuous days went from 61 to 47.
 - **Day inputs:** the day's watch workouts (`health_workouts`, duplicates already merged), plus Fitbit's daily active-zone-minute totals (`zone_minutes_fat_burn`, `_cardio`, `_peak` in `health_daily`) and steps for the time outside them. Fat burn, cardio and peak are treated as the workouts' moderate, vigorous and peak zones.
 - **Workout inputs:** that session's time in Fitbit's light / moderate / vigorous / peak heart-rate zones (`hr_*_minutes` in `health_workouts`). Each workout row on Today shows its own strain.
 - **Curve:** `1 - e^(-load/80)` rises quickly at first, then flattens toward 21, mimicking Whoop's diminishing returns. 21 is effectively unreachable.
@@ -118,7 +122,7 @@ All constants live at the top of the relevant function in `lib/health/scores.ts`
 | --- | --- |
 | `SLEEP_NEED_MINUTES` | Sleep target |
 | `MIN_BASELINE_DAYS` | Days of history before recovery is scored |
-| Recovery center `60`, slope `25`, weights `0.65 / 0.35`, sleep blend `0.8 / 0.2` | How generous recovery is, and what drives it |
+| Recovery center `60`, slope `25`, `HRV_WEIGHT` (0.8), `MIN_HRV_SPREAD` / `MIN_RHR_SPREAD`, sleep blend `0.8 / 0.2` | How generous recovery is, and what drives it |
 | `STRAIN_SCALE` (80) | Lower = strain rises faster |
 | `LOAD_PER_1000_STEPS` (2.5) | How much walking counts |
 | Zone weights (0.5 / 1 / 2 / 3) | How much intensity is rewarded |

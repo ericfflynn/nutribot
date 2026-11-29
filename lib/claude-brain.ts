@@ -2,6 +2,7 @@ import { mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { query, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
+import { joinTurnTexts } from "./chat-text";
 
 // Runs one request through the Claude Code binary (Agent SDK), authenticated by
 // CLAUDE_CODE_OAUTH_TOKEN. No built-in tools, no settings from disk and no
@@ -69,19 +70,23 @@ export async function runClaude({
   // The result message only carries the last turn's text. Claude often talks,
   // calls a tool, then adds a closing line ("Rest up tonight."), so keep the
   // text from every turn or the reply loses everything said before the tool.
-  const said: string[] = [];
+  // A turn that restates an earlier one replaces it (joinTurnTexts).
+  const said = new Map<string, string[]>(); // text per assistant message
   for await (const message of run) {
     if (message.type === "assistant") {
+      const turn = said.get(message.message.id) ?? [];
       for (const block of message.message.content) {
-        if (block.type === "text" && block.text.trim()) said.push(block.text.trim());
+        if (block.type === "text" && block.text.trim()) turn.push(block.text.trim());
       }
+      said.set(message.message.id, turn);
       continue;
     }
     if (message.type !== "result") continue;
     if (message.subtype !== "success") {
       throw new BrainError(`Claude run failed: ${message.subtype}`);
     }
-    const text = said.length ? said.join("\n\n") : message.result;
+    const joined = joinTurnTexts([...said.values()].map((turn) => turn.join("\n\n")));
+    const text = joined || message.result;
     return { text, model, durationMs: Date.now() - started, turns: message.num_turns };
   }
   throw new BrainError("Claude run ended without a result.");

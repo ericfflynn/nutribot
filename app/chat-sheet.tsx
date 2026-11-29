@@ -8,6 +8,8 @@ import { TagChip } from "./journal-ui";
 import type { Draft, IgnoreDraft, MealDraft, WorkoutDraft, ZoneGoalsDraft } from "@/lib/brain";
 import type { HabitDraft, HabitsDraft, JournalDraft } from "@/lib/brain-checkin";
 import type { FeedbackDraft } from "@/lib/feedback";
+import type { ExerciseDraft, ExerciseGoalDraft, TopSetDraft } from "@/lib/exercises";
+import { MEASURE_LABELS, setLine, type ExerciseFields } from "@/lib/exercises-core";
 import type { MemoryNote } from "@/lib/memories";
 import { SEVERITY_LABELS, type IllnessDraft } from "@/lib/illness-days";
 import type { AilmentDraft, AilmentReport } from "@/lib/ailments";
@@ -398,6 +400,80 @@ function ZoneGoalsCard({ draft, ...handlers }: { draft: ZoneGoalsDraft } & Draft
   );
 }
 
+// "Quads, Glutes · Hamstrings, Lower Back", for exercise cards.
+function exerciseMuscles(fields: Pick<ExerciseFields, "primary" | "secondary">) {
+  return [fields.primary.join(", "), fields.secondary.join(", ")].filter(Boolean).join(" · ");
+}
+
+// A change to the exercise list: a new one, changed fields, a merge, a delete.
+function ExerciseCard({ draft, ...handlers }: { draft: ExerciseDraft } & DraftHandlers) {
+  const name = draft.fields?.name ?? draft.before?.name ?? "";
+  const moved = [draft.history.sets ? `${draft.history.sets} top set${draft.history.sets === 1 ? "" : "s"}` : null, draft.history.goals ? `${draft.history.goals} goal${draft.history.goals === 1 ? "" : "s"}` : null]
+    .filter(Boolean)
+    .join(" and ");
+  const kind = { create: "new exercise", update: "change exercise", merge: "merge exercises", delete: "remove exercise" }[draft.action];
+  return (
+    <CheckinCard draft={draft} kind={kind} {...handlers}>
+      {draft.action === "merge" ? (
+        <>
+          <p className="draft-title">
+            {draft.before?.name} → {draft.into?.name}
+          </p>
+          <p className="draft-body">{moved ? `Moves ${moved}; ` : ""}{draft.before?.name} becomes another name for {draft.into?.name}.</p>
+        </>
+      ) : draft.action === "delete" ? (
+        <>
+          <p className="draft-title">{name}</p>
+          <p className="draft-body">{moved ? `Archived, keeping its ${moved}.` : "Removed from the list."}</p>
+        </>
+      ) : draft.fields ? (
+        <>
+          <p className="draft-title">
+            {draft.before && draft.before.name !== draft.fields.name ? `${draft.before.name} → ` : ""}
+            {draft.fields.name}
+          </p>
+          <p className="draft-body">{exerciseMuscles(draft.fields)}</p>
+          <p className="draft-edit-note">
+            {MEASURE_LABELS[draft.fields.measure]}
+            {draft.fields.aliases.length ? ` · also ${draft.fields.aliases.join(", ")}` : ""}
+          </p>
+        </>
+      ) : null}
+    </CheckinCard>
+  );
+}
+
+// "Back Squat · 275 lb × 3", with what it beats when it's a PR.
+function TopSetCard({ draft, ...handlers }: { draft: TopSetDraft } & DraftHandlers) {
+  const kind = draft.remove ? "remove top set" : draft.edits ? "fix top set" : draft.prs.length ? "top set · PR" : "top set";
+  return (
+    <CheckinCard draft={draft} kind={kind} {...handlers}>
+      <p className="draft-title">
+        {draft.exercise_name} · {setLine(draft.set)}
+      </p>
+      {draft.prs.length ? <p className="draft-body">New best: {draft.prs.join(", ")}</p> : null}
+      {draft.new_exercise ? <p className="draft-body">New exercise: {exerciseMuscles(draft.new_exercise)}</p> : null}
+      <p className="draft-edit-note">
+        {draft.set.date}
+        {draft.set.note ? ` · ${draft.set.note}` : ""}
+      </p>
+    </CheckinCard>
+  );
+}
+
+function ExerciseGoalCard({ draft, ...handlers }: { draft: ExerciseGoalDraft } & DraftHandlers) {
+  const kind = draft.status === "dropped" ? "drop goal" : draft.goal_id ? "change goal" : "new goal";
+  return (
+    <CheckinCard draft={draft} kind={kind} {...handlers}>
+      <p className="draft-title">
+        {draft.exercise_name} · {setLine(draft.goal)}
+      </p>
+      {draft.progress ? <p className="draft-body">{draft.progress[0].toUpperCase() + draft.progress.slice(1)}</p> : null}
+      {draft.new_exercise ? <p className="draft-body">New exercise: {exerciseMuscles(draft.new_exercise)}</p> : null}
+    </CheckinCard>
+  );
+}
+
 function FeedbackCard({ draft, ...handlers }: { draft: FeedbackDraft } & DraftHandlers) {
   return (
     <CheckinCard
@@ -707,6 +783,12 @@ export function ChatThread({
                   return <HabitCard key={draft.id} draft={draft} {...handlers} />;
                 case "feedback":
                   return <FeedbackCard key={draft.id} draft={draft} {...handlers} />;
+                case "exercise":
+                  return <ExerciseCard key={draft.id} draft={draft} {...handlers} />;
+                case "top_set":
+                  return <TopSetCard key={draft.id} draft={draft} {...handlers} />;
+                case "exercise_goal":
+                  return <ExerciseGoalCard key={draft.id} draft={draft} {...handlers} />;
                 case "ignore":
                   return <IgnoreCard key={draft.id} draft={draft} {...handlers} />;
                 case "zone_goals":

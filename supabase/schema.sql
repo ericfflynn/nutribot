@@ -113,8 +113,12 @@ with
       max((payload->'activeEnergyBurned'->>'kcalSum')::numeric) filter (where data_type = 'daily-active-energy') as active_kcal,
       max((payload->'totalCalories'->>'kcalSum')::numeric) filter (where data_type = 'daily-total-calories') as total_kcal,
       max((payload->'activeZoneMinutes'->>'sumInFatBurnHeartZone')::int) filter (where data_type = 'daily-active-zone-minutes') as zone_minutes_fat_burn,
-      max((payload->'activeZoneMinutes'->>'sumInCardioHeartZone')::int) filter (where data_type = 'daily-active-zone-minutes') as zone_minutes_cardio,
-      max((payload->'activeZoneMinutes'->>'sumInPeakHeartZone')::int) filter (where data_type = 'daily-active-zone-minutes') as zone_minutes_peak
+      -- Google Health reports cardio and peak as active zone minute points,
+      -- 2 a minute (every real value is even, and each equals twice the
+      -- workouts' vigorous and peak minutes), so halve them to get minutes.
+      -- The demo seed (no civilEndTime) writes plain minutes.
+      max(case when payload ? 'civilEndTime' then (payload->'activeZoneMinutes'->>'sumInCardioHeartZone')::int / 2 else (payload->'activeZoneMinutes'->>'sumInCardioHeartZone')::int end) filter (where data_type = 'daily-active-zone-minutes') as zone_minutes_cardio,
+      max(case when payload ? 'civilEndTime' then (payload->'activeZoneMinutes'->>'sumInPeakHeartZone')::int / 2 else (payload->'activeZoneMinutes'->>'sumInPeakHeartZone')::int end) filter (where data_type = 'daily-active-zone-minutes') as zone_minutes_peak
     from public.health_records
     where data_type in ('daily-steps', 'daily-distance', 'daily-active-energy', 'daily-total-calories', 'daily-active-zone-minutes')
     group by 1, 2
@@ -776,3 +780,68 @@ alter table public.user_macro_goals
   add column if not exists zone_vigorous_min numeric not null default 75 check (zone_vigorous_min between 0 and 900);
 alter table public.user_macro_goals
   add column if not exists zone_peak_min numeric not null default 10 check (zone_peak_min between 0 and 900);
+
+-- Exercises (lib/exercises.ts, docs/exercises.md, Nov 28, 2026): the source of
+-- truth for lifts and holds, managed by the chat (create, change, merge,
+-- delete). Muscles use the body map's names (TRACKED_MUSCLES in lib/workouts.ts).
+-- An exercise with history is archived rather than deleted; a merged one
+-- points at the exercise it went into.
+create table if not exists public.exercises (
+  id uuid primary key default gen_random_uuid(),
+  user_name text not null,
+  name text not null,
+  aliases text[] not null default '{}',
+  measure text not null check (measure in ('weight_reps', 'reps', 'hold')),
+  primary_muscles text[] not null default '{}',
+  secondary_muscles text[] not null default '{}',
+  notes text,
+  status text not null default 'active' check (status in ('active', 'archived')),
+  merged_into uuid references public.exercises (id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists exercises_user_name_active_idx on public.exercises (user_name, lower(name)) where status = 'active';
+
+alter table public.exercises enable row level security;
+
+-- Top sets: the notable sets the owner mentions, one exercise each. PRs are
+-- worked out from them in code. Full set-by-set logging, if it comes, hangs
+-- off workout sessions and points at the same exercises.
+create table if not exists public.top_sets (
+  id uuid primary key default gen_random_uuid(),
+  user_name text not null,
+  exercise_id uuid not null references public.exercises (id),
+  entry_date date not null,
+  weight_lb numeric check (weight_lb > 0),
+  reps smallint check (reps between 1 and 100),
+  sets smallint not null default 1 check (sets between 1 and 20),
+  seconds integer check (seconds between 1 and 3600),
+  note text,
+  created_at timestamptz not null default now(),
+  check ((reps is not null) <> (seconds is not null))
+);
+
+create index if not exists top_sets_exercise_idx on public.top_sets (user_name, exercise_id, entry_date);
+
+alter table public.top_sets enable row level security;
+
+-- Exercise goals: a target for one exercise (weight × reps, reps, or a hold).
+-- Reached is worked out from its top sets; dropped is the owner's.
+create table if not exists public.exercise_goals (
+  id uuid primary key default gen_random_uuid(),
+  user_name text not null,
+  exercise_id uuid not null references public.exercises (id),
+  weight_lb numeric check (weight_lb > 0),
+  reps smallint check (reps between 1 and 100),
+  sets smallint not null default 1 check (sets between 1 and 20),
+  seconds integer check (seconds between 1 and 3600),
+  status text not null default 'active' check (status in ('active', 'dropped')),
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  check ((reps is not null) <> (seconds is not null))
+);
+
+create index if not exists exercise_goals_exercise_idx on public.exercise_goals (user_name, exercise_id);
+
+alter table public.exercise_goals enable row level security;

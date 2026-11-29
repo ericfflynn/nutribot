@@ -6,15 +6,17 @@ import { randomUUID } from "crypto";
 import type { Pool } from "pg";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { CHECKIN_PROMPT, CHECKIN_TOOLS, checkinTools, type CheckinDraft } from "./brain-checkin";
+import { CHECKIN_PROMPT, CHECKIN_TOOLS, checkinTools, describeJournalEntry, type CheckinDraft } from "./brain-checkin";
 import { HEALTH_PROMPT, HEALTH_TOOLS, healthTools } from "./brain-health";
-import { BODY_PROMPT, BODY_TOOLS, bodyTools } from "./brain-body";
+import { BODY_PROMPT, BODY_TOOLS, bodyTools, recentBodyLines } from "./brain-body";
 import { FEEDBACK_PROMPT, FEEDBACK_TOOLS, feedbackTools, type FeedbackDraft } from "./feedback";
+import { EXERCISE_PROMPT, EXERCISE_TOOLS, exerciseTools, type ExerciseDraft, type ExerciseGoalDraft, type TopSetDraft } from "./exercises";
 import { AILMENT_PROMPT, AILMENT_TOOLS, ailmentTools, type AilmentDraft } from "./ailments";
 import { MEMORY_PROMPT, MEMORY_TOOLS, describeMemories, listMemories, memoryTools, recallFor, type MemoryNote } from "./memories";
 import type { IllnessDraft } from "./illness-days";
 import { runClaude } from "./claude-brain";
 import { addDays, isValidLocalDate, localDateTime } from "./dates";
+import { listJournalEntries } from "./journal";
 import { HEALTH_DATA_TYPES } from "./health/google";
 import { runHealthSync } from "./health/sync";
 import { normalizeGeneratedMacroEstimate, type ParsedMacros } from "./macros";
@@ -128,7 +130,7 @@ export type ZoneGoalsDraft = {
 
 // MemoryNote isn't a draft (it's saved already), but rides with them on a reply.
 // IllnessDraft is from before ailments (Nov 10, 2026): old replies still show it.
-export type Draft = MealDraft | WorkoutDraft | IgnoreDraft | ZoneGoalsDraft | CheckinDraft | FeedbackDraft | AilmentDraft | IllnessDraft | MemoryNote;
+export type Draft = MealDraft | WorkoutDraft | IgnoreDraft | ZoneGoalsDraft | CheckinDraft | FeedbackDraft | AilmentDraft | IllnessDraft | ExerciseDraft | TopSetDraft | ExerciseGoalDraft | MemoryNote;
 
 export type Turn = { role: "user" | "assistant"; text: string };
 
@@ -156,7 +158,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...MEMORY_TOOLS];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...MEMORY_TOOLS];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -223,6 +225,7 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. The person is looking at
 - They can override: "log that" or "add that" means draft it; "just chatting", "don't log this" or "no cards" means no drafts for the rest of the conversation unless they ask.
 - In conversation, be useful, not a form. Answer what they asked, then add what you see: read get_body_state, get_health, list_journal or list_habit_logs when their data bears on it, connect the dots ("this is the third rough night after late gaming this week"), and give your honest view and a concrete recommendation when one would help. Be warm and direct, never preachy. When they're struggling or venting, respond to them as a person first and keep it short: a few sentences, at most one gentle suggestion and one question; the data comes second, if at all. Short isn't empty: say something real, like what you think is going on (from their data when it fits) or what might help. Save longer breakdowns for when they ask why or what to do.
 - Don't end replies by offering to log or draft things ("tell me and I'll draft it"). They know you can.
+- Everything you write in a turn reaches them, before and after tool calls. Say each thing once: if you answered before a tool call, after it add only what's new (a line about the draft), never the answer again. Don't think out loud in it (working out a date, weighing options): write only what you'd say to them.
 - Don't chase missing data in conversation. Ask a question only when you need the answer to help, or to finish a draft they wanted.
 
 ## Drafts
@@ -271,6 +274,8 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. The person is looking at
 
 ${CHECKIN_PROMPT}
 
+${EXERCISE_PROMPT}
+
 ${FEEDBACK_PROMPT}
 
 ${AILMENT_PROMPT}
@@ -282,6 +287,7 @@ ${BODY_PROMPT}
 ${MEMORY_PROMPT}
 
 ## Everything else
+- You've been with them for months: their meals, workouts, journal, habits and watch data are all here. <recent_days> is the last week as the app sees it and their recent journal in their words; start from it and from your memories, as someone who knows them. For anything further back or more detailed, read it with the tools before you answer; never say you don't know them or only have what was saved as memories.
 - Answer general questions directly. You can see their saved meals, workouts, goals, water, journal, habits and watch data.
 - Write short sentences, with a blank line between topics. For a report with several numbers (a health breakdown, a meal's items), a short "- " list is fine, each item a sentence or two, optionally starting with a **bold** label ("- **Resting HR:** 71, usually 65."). The chat shows only paragraphs, "- " and "1. " lists and **bold**: no headings, tables, nested lists or other markdown.`;
 }
@@ -294,8 +300,28 @@ function describeSaved(draft: Draft) {
   return { id: draft.id, type: draft.type, saved: true };
 }
 
-function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], memories = "") {
+// Who they've been lately, in every prompt, so the chat starts from their
+// history and not only from saved memories: the last week of body states
+// (sleep, recovery, training, mood, habits, as headlines) and two weeks of
+// journal entries in their words. The tools have the detail.
+const RECENT_STATE_DAYS = 7;
+const RECENT_JOURNAL_DAYS = 14;
+
+async function describeRecentDays(db: Pool, userName: string, today: string) {
+  const [states, journal] = await Promise.all([
+    recentBodyLines(db, userName, today, RECENT_STATE_DAYS),
+    listJournalEntries(db, userName, addDays(today, -(RECENT_JOURNAL_DAYS - 1)), today)
+  ]);
+  const parts = [
+    states ? `Body state headlines, last ${RECENT_STATE_DAYS} days (newest first; earlier days show only what wasn't good):\n${states}` : null,
+    journal.length ? `Journal, last ${RECENT_JOURNAL_DAYS} days (newest first):\n${journal.map(describeJournalEntry).join("\n")}` : null
+  ].filter(Boolean);
+  return parts.length ? `<recent_days>\n${parts.join("\n\n")}\n</recent_days>` : "";
+}
+
+function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], memories = "", aboutThem = "") {
   const parts: string[] = [];
+  if (aboutThem) parts.push(aboutThem);
   if (memories) parts.push(memories);
   if (history.length) {
     parts.push(
@@ -304,7 +330,7 @@ function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedD
   }
   if (openDrafts.length) {
     const summary = openDrafts.map((draft) =>
-      draft.type === "journal" || draft.type === "habits" || draft.type === "habit" || draft.type === "feedback" || draft.type === "ignore" || draft.type === "zone_goals" || draft.type === "illness" || draft.type === "ailment" || draft.type === "memory"
+      draft.type === "journal" || draft.type === "habits" || draft.type === "habit" || draft.type === "feedback" || draft.type === "ignore" || draft.type === "zone_goals" || draft.type === "illness" || draft.type === "ailment" || draft.type === "exercise" || draft.type === "top_set" || draft.type === "exercise_goal" || draft.type === "memory"
         ? draft
         : draft.type === "meal"
         ? {
@@ -348,6 +374,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
   const memories = await listMemories(db, userName);
   const weighIns = memories.some((memory) => memory.target?.metric === "weight_lb") ? await listWeighIns(userName, addDays(today, -60), today) : [];
   const recall = recallFor(memories, today);
+  const aboutThem = await describeRecentDays(db, userName, today);
   const withMemories = <T extends object>(value: T, lines: string[]) => (lines.length ? { ...value, memories: lines } : value);
 
   // Drafts this reply produced, keyed by id so a revision replaces in place.
@@ -751,7 +778,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
   const run = await runClaude({
     system: systemPrompt(today, nowLocal, context.viewDate),
-    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, describeMemories(memories, today, { weighIns })),
+    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, describeMemories(memories, today, { weighIns }), aboutThem),
     server: {
       name: SERVER,
       config: createSdkMcpServer({
@@ -769,6 +796,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           ...healthTools({ userName, today }),
           ...bodyTools({ db, userName, today, recall }),
           ...feedbackTools({ db, userName, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
+          ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...memoryTools({ db, userName, dryRun: context.dryRun, putNote: (note) => drafts.set(note.id, note) }),
           ...ailmentTools({
             db,
