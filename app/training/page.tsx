@@ -21,6 +21,7 @@ import {
   muscleWeekOf,
   splitOf,
   loadOf,
+  lastHitAgo,
   TRACKED_MUSCLES,
   canLabel,
   splitKinds,
@@ -52,6 +53,15 @@ const clockFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: 
 
 function formatDay(date: string) {
   return dayFormat.format(new Date(`${date}T00:00:00Z`));
+}
+
+const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
+
+// When a muscle was last worked, short: "today", "Sun" within the week, "9d" before.
+function lastHitLabel(ago: number, today: string) {
+  if (ago === 0) return "today";
+  if (ago < 7) return weekdayFormat.format(new Date(`${addDays(today, -ago)}T00:00:00Z`));
+  return `${ago}d`;
 }
 
 function formatClock(localDateTime: string) {
@@ -285,9 +295,20 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
 
   // Missing this week: muscles under 3 points this calendar week (3 is a hit,
   // 4 the goal; the owner, Nov 22, 2026), fewest first, with the points to 3.
-  const missing = TRACKED_MUSCLES.map((muscle) => ({ muscle, points: loadOf(sessions, muscle, today).points }))
+  // Ties go to the muscle worked longest ago, never-worked first, and each
+  // pill shows when it was last hit (Dec 2, 2026).
+  const missing = TRACKED_MUSCLES.map((muscle) => ({
+    muscle,
+    points: loadOf(sessions, muscle, today).points,
+    ago: lastHitAgo(sessions, muscle, today)
+  }))
     .filter((item) => item.points < MISSING_UNDER)
-    .sort((a, b) => a.points - b.points || TRACKED_MUSCLES.indexOf(a.muscle) - TRACKED_MUSCLES.indexOf(b.muscle));
+    .sort(
+      (a, b) =>
+        a.points - b.points ||
+        (b.ago ?? Infinity) - (a.ago ?? Infinity) ||
+        TRACKED_MUSCLES.indexOf(a.muscle) - TRACKED_MUSCLES.indexOf(b.muscle)
+    );
 
   // This week's split: a tile per kind with a target, at the top of the tab
   // whatever else is there (Nov 22, 2026: Next up is gone from Training).
@@ -332,6 +353,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
               {missing.map((item) => (
                 <span key={item.muscle} className={item.points === 0 ? "untouched" : undefined}>
                   {item.muscle} <strong>{MISSING_UNDER - item.points}</strong>
+                  {item.ago != null ? <small>{lastHitLabel(item.ago, today)}</small> : null}
                 </span>
               ))}
             </div>

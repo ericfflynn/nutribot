@@ -5327,6 +5327,13 @@ details[open] .journal-preview {
   padding: 5px 9px;
 }
 
+.missing-pills small {
+  color: inherit;
+  opacity: 0.6;
+  font-size: 12px;
+  margin-left: 5px;
+}
+
 .missing-pills span.untouched {
   background: var(--status-low-soft);
   color: var(--status-low-ink);

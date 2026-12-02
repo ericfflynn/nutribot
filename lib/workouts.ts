@@ -253,6 +253,13 @@ export function loadOf(
   return { points: hits.reduce((sum, hit) => sum + hit.points, 0), soreness: level, readyIn: readyInFor(level) + (held ? 1 : 0) };
 }
 
+// Days since the muscle was last worked (0 is today), or null if never in
+// these sessions. Missing this week breaks ties with it (Dec 2, 2026).
+export function lastHitAgo(sessions: readonly TrainedSession[], muscle: TrackedMuscle, today: string): number | null {
+  const hits = hitsOf(sessions, muscle, today);
+  return hits.length ? Math.min(...hits.map((hit) => hit.ago)) : null;
+}
+
 // Everything the body map says about one muscle: its bucket and why.
 export function muscleWeekOf<S extends TrainedSession>(
   sessions: readonly S[],

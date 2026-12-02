@@ -10,6 +10,7 @@ import {
   describeMuscles,
   groupDayIntensity,
   intensityOf,
+  lastHitAgo,
   loadOf,
   muscleWeekOf,
   type SorenessReport,
@@ -30,6 +31,13 @@ test("legacy Abs counts for Upper and Lower Abs, not Obliques", () => {
   assert.equal(loadOf(sessions, "Upper Abs", TODAY).points, 2);
   assert.equal(loadOf(sessions, "Lower Abs", TODAY).points, 2);
   assert.equal(loadOf(sessions, "Obliques", TODAY).points, 0);
+});
+
+test("lastHitAgo is days since the newest hit, null when never hit", () => {
+  const sessions = [session("2026-10-12", ["Chest"], 7), session("2026-10-16", ["Chest"], 5), session("2026-10-14", ["Back"], 5)];
+  assert.equal(lastHitAgo(sessions, "Chest", TODAY), 2);
+  assert.equal(lastHitAgo(sessions, "Lats", TODAY), 4);
+  assert.equal(lastHitAgo(sessions, "Quads", TODAY), null);
 });
 
 test("legacy names still read: Biceps and Abs are muscles of Arms and Core", () => {
