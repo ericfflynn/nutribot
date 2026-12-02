@@ -39,11 +39,11 @@ import {
 export const dynamic = "force-dynamic";
 
 // Missing this week lists muscles under this many points.
-// A hit is 3 points, but 2 (a medium session) is close enough to leave the
-// list: the owner, Dec 2, 2026, found the "1 to go" pills just noise. Pills
-// still count to 3.
+// A hit is 3 points, but 2 (a medium session) is close enough to count as
+// done: the owner, Dec 2, 2026, found the "1 to go" pills just noise. Those
+// show as done pills; the rest still count to 3.
 const HIT_POINTS = 3;
-const MISSING_UNDER = 2;
+const DONE_AT = 2;
 // The timeline shows this many days back from today, whatever the week, and
 // pages back by as many.
 const LOOKBACK_DAYS = 7;
@@ -293,16 +293,16 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   const earlierHref = lookbackDays < HISTORY_DAYS && oldestShown > firstDate ? `/training?days=${lookbackDays + LOOKBACK_DAYS}#day-${addDays(oldestShown, -1)}` : null;
   const lookbackTitle = lookbackDays === LOOKBACK_DAYS ? "Last 7 days" : `Last ${lookbackDays} days`;
 
-  // Missing this week: muscles under 2 points this calendar week (3 is a hit,
-  // 4 the goal; the owner, Nov 22, 2026), fewest first, with the points to 3.
-  // Ties go to the muscle worked longest ago, never-worked first, and each
-  // pill shows when it was last hit (Dec 2, 2026).
+  // Missing this week: muscles under 3 points this calendar week (3 is a hit,
+  // 4 the goal; the owner, Nov 22, 2026), fewest first, with the points to 3;
+  // those at 2 come last as done (Dec 2, 2026). Ties go to the muscle worked
+  // longest ago, never-worked first, and each pill shows when it was last hit.
   const missing = TRACKED_MUSCLES.map((muscle) => ({
     muscle,
     points: loadOf(sessions, muscle, today).points,
     ago: lastHitAgo(sessions, muscle, today)
   }))
-    .filter((item) => item.points < MISSING_UNDER)
+    .filter((item) => item.points < HIT_POINTS)
     .sort(
       (a, b) =>
         a.points - b.points ||
@@ -312,6 +312,8 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
 
   // This week's split: a tile per kind with a target, at the top of the tab
   // whatever else is there (Nov 22, 2026: Next up is gone from Training).
+  const stillMissing = missing.filter((item) => item.points < DONE_AT).length;
+
   const split = splitOf(splitKinds(sessions, fitbit, weekStartOf(today), today))
     .filter((entry) => entry.target != null)
     .map((entry) => ({ kind: entry.kind, label: ACTIVITY_LABELS[entry.kind], count: entry.count, target: entry.target! }));
@@ -345,23 +347,26 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       <section className="card training-missing-block" aria-label="Missing this week">
         <div className="card-heading">
           <h2 className="card-title">Missing this week</h2>
-          <span className="card-aside">{missing.length ? "points to go" : null}</span>
+          <span className="card-aside">{stillMissing ? "points to go" : null}</span>
         </div>
         {missing.length ? (
-          <>
-            <div className="missing-pills">
-              {missing.map((item) => (
-                <span key={item.muscle} className={item.points === 0 ? "untouched" : undefined}>
-                  {item.muscle} <strong>{HIT_POINTS - item.points}</strong>
+          <div className="missing-pills">
+            {missing.map((item) => {
+              const done = item.points >= DONE_AT;
+              return (
+                <span key={item.muscle} className={done ? "done" : item.points === 0 ? "untouched" : undefined}>
+                  {item.muscle} <strong>{done ? "✓" : HIT_POINTS - item.points}</strong>
                   {item.ago != null ? <small>{lastHitLabel(item.ago)}</small> : null}
                 </span>
-              ))}
-            </div>
-            <p className="footnote">Under 2 points so far, with the points to 3 and days since last worked; red is not worked yet. Light 1, medium 2, hard 3; 4 is the goal.</p>
-          </>
-        ) : (
-          <p className="footnote">Every muscle has 2 points or more this week.</p>
-        )}
+              );
+            })}
+          </div>
+        ) : null}
+        <p className="footnote">
+          {stillMissing
+            ? "Points to 3 and days since last worked; red is not worked yet, ✓ has 2 points. Light 1, medium 2, hard 3; 4 is the goal."
+            : "Every muscle has 2 points or more this week."}
+        </p>
       </section>
 
 

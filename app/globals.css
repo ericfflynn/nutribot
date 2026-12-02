@@ -5334,6 +5334,10 @@ details[open] .journal-preview {
   margin-left: 5px;
 }
 
+.missing-pills span.done {
+  color: var(--muted);
+}
+
 .missing-pills span.untouched {
   background: var(--status-low-soft);
   color: var(--status-low-ink);

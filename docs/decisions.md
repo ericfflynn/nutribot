@@ -4,10 +4,10 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-02
 
-### Missing this week hides muscles at 2 points
-- **Decided:** Training's Missing this week lists only muscles under 2 points this week. Each pill still shows the points to 3 and the days since the muscle was last worked ("3d", "today"). Ties go to the muscle worked longest ago. The hit (3) and the goal (4) are unchanged everywhere else.
+### Missing this week shows muscles at 2 points as done
+- **Decided:** in Training's Missing this week, a muscle at 2 points this week counts as done: its pill turns muted with a ✓ and moves to the end. The rest show the points to 3. Every pill shows the days since the muscle was last worked ("3d", "today"). Ties go to the muscle worked longest ago. The hit (3) and the goal (4) are unchanged everywhere else.
 - **Why:** the "1 to go" pills were mostly small muscles that got partial credit from bigger lifts, and they read as noise. Ties fell back to a fixed list order (chest before back even when chest was hit more recently). Mixing weekday and day-count labels was confusing (December 2, 2026).
-- **Instead of:** listing everything under 3 points, ties broken by a fixed muscle order; weekday labels within the week.
+- **Instead of:** "1 to go" pills for muscles at 2 points; hiding them (tried the same day: the owner wanted to see them as done); ties broken by a fixed muscle order; weekday labels within the week.
 
 ## 2026-11-28
 
