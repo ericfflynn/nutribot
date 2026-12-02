@@ -39,7 +39,11 @@ import {
 export const dynamic = "force-dynamic";
 
 // Missing this week lists muscles under this many points.
-const MISSING_UNDER = 3;
+// A hit is 3 points, but 2 (a medium session) is close enough to leave the
+// list: the owner, Dec 2, 2026, found the "1 to go" pills just noise. Pills
+// still count to 3.
+const HIT_POINTS = 3;
+const MISSING_UNDER = 2;
 // The timeline shows this many days back from today, whatever the week, and
 // pages back by as many.
 const LOOKBACK_DAYS = 7;
@@ -55,13 +59,9 @@ function formatDay(date: string) {
   return dayFormat.format(new Date(`${date}T00:00:00Z`));
 }
 
-const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
-
-// When a muscle was last worked, short: "today", "Sun" within the week, "9d" before.
-function lastHitLabel(ago: number, today: string) {
-  if (ago === 0) return "today";
-  if (ago < 7) return weekdayFormat.format(new Date(`${addDays(today, -ago)}T00:00:00Z`));
-  return `${ago}d`;
+// When a muscle was last worked, in days: "today", "3d".
+function lastHitLabel(ago: number) {
+  return ago === 0 ? "today" : `${ago}d`;
 }
 
 function formatClock(localDateTime: string) {
@@ -293,7 +293,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   const earlierHref = lookbackDays < HISTORY_DAYS && oldestShown > firstDate ? `/training?days=${lookbackDays + LOOKBACK_DAYS}#day-${addDays(oldestShown, -1)}` : null;
   const lookbackTitle = lookbackDays === LOOKBACK_DAYS ? "Last 7 days" : `Last ${lookbackDays} days`;
 
-  // Missing this week: muscles under 3 points this calendar week (3 is a hit,
+  // Missing this week: muscles under 2 points this calendar week (3 is a hit,
   // 4 the goal; the owner, Nov 22, 2026), fewest first, with the points to 3.
   // Ties go to the muscle worked longest ago, never-worked first, and each
   // pill shows when it was last hit (Dec 2, 2026).
@@ -352,15 +352,15 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             <div className="missing-pills">
               {missing.map((item) => (
                 <span key={item.muscle} className={item.points === 0 ? "untouched" : undefined}>
-                  {item.muscle} <strong>{MISSING_UNDER - item.points}</strong>
-                  {item.ago != null ? <small>{lastHitLabel(item.ago, today)}</small> : null}
+                  {item.muscle} <strong>{HIT_POINTS - item.points}</strong>
+                  {item.ago != null ? <small>{lastHitLabel(item.ago)}</small> : null}
                 </span>
               ))}
             </div>
-            <p className="footnote">Under 3 points so far; red is not worked yet. Light 1, medium 2, hard 3; 4 is the goal.</p>
+            <p className="footnote">Under 2 points so far, with the points to 3 and days since last worked; red is not worked yet. Light 1, medium 2, hard 3; 4 is the goal.</p>
           </>
         ) : (
-          <p className="footnote">Every muscle has 3 points or more this week.</p>
+          <p className="footnote">Every muscle has 2 points or more this week.</p>
         )}
       </section>
 

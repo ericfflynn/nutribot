@@ -2,6 +2,13 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-12-02
+
+### Missing this week hides muscles at 2 points
+- **Decided:** Training's Missing this week lists only muscles under 2 points this week. Each pill still shows the points to 3 and the days since the muscle was last worked ("3d", "today"). Ties go to the muscle worked longest ago. The hit (3) and the goal (4) are unchanged everywhere else.
+- **Why:** the "1 to go" pills were mostly small muscles that got partial credit from bigger lifts, and they read as noise. Ties fell back to a fixed list order (chest before back even when chest was hit more recently). Mixing weekday and day-count labels was confusing (December 2, 2026).
+- **Instead of:** listing everything under 3 points, ties broken by a fixed muscle order; weekday labels within the week.
+
 ## 2026-11-28
 
 ### A Memories page; what the owner says is theirs
