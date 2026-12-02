@@ -408,6 +408,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                             muscleGroups={item.session.muscleGroups}
                             muscleIntensity={item.session.muscleIntensity}
                             rpe={item.session.rpe}
+                            countsAs={item.session.countsAs ?? null}
                           />
                         ) : null}
                       </div>

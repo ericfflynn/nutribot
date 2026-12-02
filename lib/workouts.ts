@@ -368,6 +368,40 @@ export function activityCategoriesOf(type: WorkoutType, muscles: readonly Muscle
   return [main, ...extra];
 }
 
+// Split tags (Dec 2, 2026): what a logged workout counts as in the week's
+// split, set by the owner on Training or by the chat. Without tags a workout
+// counts by its type and muscles (activityCategoriesOf): lifting is strength,
+// runs cardio, pilates and yoga mobility. Tags replace that, so aerobics with
+// a real strength block can count as cardio and strength, and dead hangs in a
+// cardio class don't make it strength. Muscle points never depend on them.
+export const TAG_KINDS = ["strength", "cardio", "core", "mobility"] as const;
+export type TagKind = (typeof TAG_KINDS)[number];
+
+const isTag = (kind: ActivityCategory): kind is TagKind => (TAG_KINDS as readonly string[]).includes(kind);
+
+// The tags a workout has with none set: its kinds from type and muscles.
+export function defaultTags(type: WorkoutType, muscles: readonly MuscleName[] = []): TagKind[] {
+  const kinds = activityCategoriesOf(type, muscles);
+  return TAG_KINDS.filter((kind) => kinds.includes(kind) && isTag(kind));
+}
+
+// Tags to store: null when none are picked or they match the defaults, so a
+// workout without its own tags follows later edits to its type and muscles.
+export function cleanTags(tags: readonly TagKind[] | null | undefined, type: WorkoutType, muscles: readonly MuscleName[] = []): TagKind[] | null {
+  const picked = TAG_KINDS.filter((kind) => tags?.includes(kind));
+  if (!picked.length) return null;
+  const defaults = defaultTags(type, muscles);
+  return picked.length === defaults.length && picked.every((kind) => defaults.includes(kind)) ? null : picked;
+}
+
+// Every kind a workout counts as in the split: its tags when set (a sport
+// stays a sport too), otherwise from type and muscles.
+export function kindsOf(type: WorkoutType, muscles: readonly MuscleName[] = [], tags?: readonly TagKind[] | null): ActivityCategory[] {
+  const picked = TAG_KINDS.filter((kind) => tags?.includes(kind));
+  if (!picked.length) return activityCategoriesOf(type, muscles);
+  return activityCategoryOf(type) === "sport" ? ["sport", ...picked] : picked;
+}
+
 // A good week's split: sessions of each kind each calendar week (Monday to Sunday). Sport counts but
 // has no target. A workout counts for every kind it includes, so stretching
 // logged on a strength session is also a mobility session.
@@ -1001,6 +1035,7 @@ export type WorkoutSessionInput = {
   untracked: boolean;
   healthRecordKey: string | null;
   linkedBy: "auto" | "user" | null;
+  countsAs?: TagKind[] | null;
 };
 
 export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: string, input: WorkoutSessionInput) {
@@ -1010,9 +1045,9 @@ export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: stri
     insert into public.workout_sessions (
       user_name, entry_date, name, workout_type, muscle_groups, rpe, duration_min,
       match_status, health_record_key, linked_by, time_hint_start, time_hint_end, raw_text, notes,
-      muscle_intensity
+      muscle_intensity, counts_as
     )
-    values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11::time, $12::time, $13, $14, $15::jsonb)
+    values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11::time, $12::time, $13, $14, $15::jsonb, $16)
     returning id::text
     `,
     [
@@ -1030,7 +1065,8 @@ export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: stri
       input.timeHint?.end ?? null,
       input.rawText,
       input.notes || null,
-      JSON.stringify(cleanIntensity(input.muscleIntensity, input.muscleGroups))
+      JSON.stringify(cleanIntensity(input.muscleIntensity, input.muscleGroups)),
+      cleanTags(input.countsAs, input.workoutType, input.muscleGroups)
     ]
   );
   return rows[0].id;
@@ -1098,7 +1134,7 @@ export async function autoLinkPendingSessions(db: Pool, userName: string) {
 // walks, plus logged sessions with no watch workout. The Training tab's split
 // tiles and the body state both count this.
 export function splitKinds(
-  sessions: readonly Pick<WorkoutSession, "date" | "workoutType" | "muscleGroups" | "healthRecordKey" | "id">[],
+  sessions: readonly Pick<WorkoutSession, "date" | "workoutType" | "muscleGroups" | "healthRecordKey" | "id" | "countsAs">[],
   fitbit: readonly Pick<FitbitWorkout, "id" | "day" | "type" | "sessionId" | "ignored">[],
   from: string,
   to: string
@@ -1110,11 +1146,11 @@ export function splitKinds(
     if (workout.ignored || !inRange(workout.day)) continue;
     const session = workout.sessionId ? sessions.find((item) => item.id === workout.sessionId) : undefined;
     if (!session && workout.type === "WALKING") continue;
-    kinds.push(activityCategoriesOf(session?.workoutType ?? workoutTypeOf(workout.type), session?.muscleGroups));
+    kinds.push(kindsOf(session?.workoutType ?? workoutTypeOf(workout.type), session?.muscleGroups, session?.countsAs));
   }
   for (const session of sessions) {
     if (!inRange(session.date) || (session.healthRecordKey && fitbitIds.has(session.healthRecordKey))) continue;
-    kinds.push(activityCategoriesOf(session.workoutType, session.muscleGroups));
+    kinds.push(kindsOf(session.workoutType, session.muscleGroups, session.countsAs));
   }
   return kinds;
 }
@@ -1131,6 +1167,8 @@ export type WorkoutSession = {
   matchStatus: "linked" | "pending" | "untracked";
   healthRecordKey: string | null;
   notes: string | null;
+  // Split tags (TAG_KINDS); null or missing counts by type and muscles.
+  countsAs?: TagKind[] | null;
 };
 
 export async function listWorkoutSessions(
@@ -1152,7 +1190,8 @@ export async function listWorkoutSessions(
       duration_min as "durationMin",
       match_status as "matchStatus",
       health_record_key as "healthRecordKey",
-      notes as "notes"
+      notes as "notes",
+      counts_as as "countsAs"
     from public.workout_sessions
     where user_name = $1 and entry_date >= $2::date and entry_date <= $3::date
     order by entry_date desc, created_at desc
@@ -1194,12 +1233,19 @@ export async function updateWorkoutSession(
   db: Pick<Pool, "query">,
   userName: string,
   id: string,
-  changes: { name: string; workoutType: WorkoutType; muscleGroups: MuscleName[]; muscleIntensity: MuscleIntensity; rpe: number | null }
+  changes: {
+    name: string;
+    workoutType: WorkoutType;
+    muscleGroups: MuscleName[];
+    muscleIntensity: MuscleIntensity;
+    rpe: number | null;
+    countsAs: TagKind[] | null;
+  }
 ) {
   const { rowCount } = await db.query(
     `
     update public.workout_sessions
-    set name = $3, muscle_groups = $4, rpe = $5, muscle_intensity = $6::jsonb, workout_type = $7
+    set name = $3, muscle_groups = $4, rpe = $5, muscle_intensity = $6::jsonb, workout_type = $7, counts_as = $8
     where id = $1 and user_name = $2
     `,
     [
@@ -1209,7 +1255,8 @@ export async function updateWorkoutSession(
       changes.muscleGroups,
       changes.rpe,
       JSON.stringify(cleanIntensity(changes.muscleIntensity, changes.muscleGroups)),
-      changes.workoutType
+      changes.workoutType,
+      cleanTags(changes.countsAs, changes.workoutType, changes.muscleGroups)
     ]
   );
   return (rowCount ?? 0) > 0;

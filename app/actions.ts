@@ -52,6 +52,7 @@ import {
   SORENESS_LEVELS,
   TRACKED_MUSCLES,
   WORKOUT_TYPES,
+  TAG_KINDS,
   WORKOUT_TYPE_LABELS,
   deleteWorkoutSession,
   groupsOf,
@@ -485,6 +486,7 @@ export async function saveDraftAction(
           rpe: stored.rpe,
           durationMin: stored.duration_min,
           notes: stored.notes,
+          countsAs: stored.counts_as ?? null,
           timeHint: stored.time_hint,
           untracked: stored.untracked,
           healthRecordKey,
@@ -563,7 +565,9 @@ const workoutEditSchema = z.object({
   // Optional: "aerobics, nothing more" is a complete label.
   muscleGroups: z.array(z.enum(MUSCLE_NAMES)).transform(normalizeMuscles),
   muscleIntensity: z.partialRecord(z.enum(MUSCLE_NAMES), z.enum(INTENSITIES)),
-  rpe: z.number().min(1).max(10).nullable()
+  rpe: z.number().min(1).max(10).nullable(),
+  // Split tags; empty or the defaults store null (cleanTags).
+  countsAs: z.array(z.enum(TAG_KINDS)).nullable().optional()
 });
 
 type WorkoutEdit = {
@@ -572,6 +576,7 @@ type WorkoutEdit = {
   muscleGroups: string[];
   muscleIntensity: Record<string, string>;
   rpe: number | null;
+  countsAs?: string[] | null;
 };
 
 // Training page: fix a logged workout's label or effort.
@@ -585,7 +590,7 @@ export async function updateWorkoutSessionAction(
 
   const parsed = workoutEditSchema.safeParse(changes);
   if (!parsed.success) return { ok: false, error: "Give it a name, a type and an RPE from 1 to 10." };
-  const updated = await updateWorkoutSession(db, user.name, id, parsed.data);
+  const updated = await updateWorkoutSession(db, user.name, id, { ...parsed.data, countsAs: parsed.data.countsAs ?? null });
   if (!updated) return { ok: false, error: "That workout no longer exists." };
   revalidatePath("/training");
   refreshBodyLater(user.name, null);
@@ -672,6 +677,7 @@ export async function labelWorkoutAction(
     muscleGroups: parsed.data.muscleGroups,
     muscleIntensity: parsed.data.muscleIntensity,
     rpe: parsed.data.rpe,
+    countsAs: parsed.data.countsAs ?? null,
     durationMin: null,
     notes: "",
     timeHint: null,

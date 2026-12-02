@@ -98,6 +98,7 @@ WorkoutDraft = {
   workout_type: "strength" | "run" | "walk" | "ride" | "sport" | "pilates" | "yoga" | "class" | "other",
   muscle_groups: MuscleName[], // groups ("Shoulders") and specific muscles ("Rear Delts"); see training-plan.md
   muscle_intensity: { [name]: "light" | "medium" | "hard" }, // only names that differ from the RPE
+  counts_as?: ("strength" | "cardio" | "core" | "mobility")[] | null, // split tags, only when the type and muscles don't say it
   rpe: number | null,          // 1–10; "easy" 3–4, "hard" 8, "all-out" 9–10
   duration_min: number | null, // only for untracked workouts
   time_hint: { start: "HH:MM", end: "HH:MM" } | null,

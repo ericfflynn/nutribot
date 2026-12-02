@@ -167,6 +167,7 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
         <span className="draft-kind">
           {(WORKOUT_TYPE_LABELS[draft.workout_type] ?? "workout").toLowerCase()}
           {day ? ` · ${day}` : ""}
+          {draft.counts_as?.length ? ` · counts as ${draft.counts_as.join(" + ")}` : ""}
         </span>
         <strong>{draft.rpe != null ? `RPE ${draft.rpe}` : "RPE ?"}</strong>
       </div>

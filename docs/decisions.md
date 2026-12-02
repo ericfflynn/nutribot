@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-02
 
+### Split tags on each workout
+- **Decided:** each logged workout can be tagged with what it counts as in the week's split (strength, cardio, core, mobility), in the Training editor or by the chat. Untagged workouts count by type and muscles as before: lifting is strength, runs cardio, pilates and yoga mobility. Muscle points never depend on tags. The chat also sets the workout type to what the session mainly was, so a few strength moves inside aerobics don't make it strength.
+- **Why:** dead hangs during an aerobics session were logged as a strength workout and counted toward Strength (December 2, 2026). Sometimes a strength block inside aerobics should count, so no rule on type or muscles gets both cases right; the owner decides per workout.
+- **Instead of:** deciding the kind from muscles alone; a rule that an "other" or class session with Cardio or Mobility can't be strength.
+
 ### Missing this week shows muscles at 2 points as done
 - **Decided:** in Training's Missing this week, a muscle at 2 points this week counts as done: its pill turns muted with a ✓ and moves to the end. The rest show the points to 3. Every pill shows the days since the muscle was last worked ("3d", "today"). Ties go to the muscle worked longest ago. The hit (3) and the goal (4) are unchanged everywhere else.
 - **Why:** the "1 to go" pills were mostly small muscles that got partial credit from bigger lifts, and they read as noise. Ties fell back to a fixed list order (chest before back even when chest was hit more recently). Mixing weekday and day-count labels was confusing (December 2, 2026).

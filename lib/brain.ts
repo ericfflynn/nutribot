@@ -41,6 +41,9 @@ import {
   cleanIntensity,
   MUSCLES,
   WORKOUT_TYPES,
+  TAG_KINDS,
+  cleanTags,
+  type TagKind,
   describeMuscles,
   normalizeMuscles,
   chooseMatch,
@@ -89,6 +92,9 @@ export type WorkoutDraft = {
   muscle_groups: MuscleName[];
   // Only muscles that differ from the RPE; missing on drafts made before it existed.
   muscle_intensity?: MuscleIntensity;
+  // Split tags when they differ from what the type and muscles give; null or
+  // missing counts by those (cleanTags).
+  counts_as?: TagKind[] | null;
   rpe: number | null;
   duration_min: number | null;
   time_hint: TimeHint | null;
@@ -184,7 +190,8 @@ function describeWorkout(w: FitbitWorkout) {
 function describeSession(s: WorkoutSession) {
   const rpe = s.rpe != null ? `, RPE ${s.rpe}` : "";
   const groups = s.muscleGroups.length ? ` [${describeMuscles(s.muscleGroups, s.muscleIntensity).join("; ")}]` : "";
-  return `logged as "${s.name}" (${s.workoutType})${groups}${rpe} (session id ${s.id})`;
+  const tags = s.countsAs?.length ? `, counts as ${s.countsAs.join(" + ")}` : "";
+  return `logged as "${s.name}" (${s.workoutType})${groups}${rpe}${tags} (session id ${s.id})`;
 }
 
 const clockFormat = new Intl.DateTimeFormat("en-US", {
@@ -263,7 +270,8 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. The person is looking at
 - Soreness: each muscle has a level, 0 fresh, 1 slight, 2 sore, 3 very sore. Workouts set it (light 1, medium 2, hard 3) and it fades about 3/4 of a level a day (hard is fresh again in 4 days); the owner can set any muscle's level on the Training tab's body map, which wins. Fresh muscles can go hard, slight up to medium, sore or very sore only light blood-flow work. Weekly volume: light ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points} points per session, aiming for ${WEEKLY_TARGET_POINTS} points per strength muscle each calendar week (Monday to Sunday; points reset on Monday, readiness doesn't, so a muscle hit hard on Sunday is still recovering on Monday). The split (strength 4, cardio 2, mobility 2 sessions) runs Monday to Sunday too. Use these when they ask what to train next.
 - Watch workouts can be ignored (accidental recordings, shown as "ignored by the owner" in list_workouts) and restored. When they ask, find it with list_workouts and call draft_ignore_workout.
 - Stretching or mobility on its own has no type of its own: use other (it matches whatever the watch recorded, often core training or aerobics) with Mobility as the muscle, plus any muscles they name. It counts as mobility on the Training tab.
-- workout_type: strength for lifting, run, walk, ride, sport (tennis, golf), pilates, yoga, class (spin, aerobics, other classes), or other.
+- workout_type: what the session mainly was: strength for lifting, run, walk, ride, sport (tennis, golf), pilates, yoga, class (spin, aerobics, other classes), or other. A few strength moves inside a cardio or mobility session (dead hangs, push-ups during aerobics) don't make it strength; list their muscles, which earn points whatever the type.
+- counts_as sets what the workout counts as in the week's split (strength, cardio, core, mobility). Leave it null and it follows the type and muscles: lifting is strength, runs and classes cardio, pilates and yoga mobility, abs add core, stretching adds mobility. Set it only when that's wrong for this session: when they say how it should count ("count that as strength too"), or a class or other session plainly had a full block of another kind (aerobics then 30 minutes of lifting: cardio and strength). The owner can also change it on the Training tab.
 - Draft only what they said they did. Today's call, its week plan and what's due are plans, never evidence: "hit a solid workout" on a planned pull day doesn't mean pull. When they don't say what they trained (no muscles, day type, exercises or activity), don't draft yet; ask what they trained, and match it to the watch workout once they say.
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
@@ -522,6 +530,10 @@ export async function runBrain(message: string, context: BrainContext): Promise<
       muscle_intensity: z
         .array(z.object({ muscle: z.enum(CURRENT_MUSCLE_NAMES), intensity: z.enum(INTENSITIES) }))
         .describe("Only names from muscle_groups whose intensity differs from what rpe implies; usually empty."),
+      counts_as: z
+        .array(z.enum(TAG_KINDS))
+        .nullable()
+        .describe("What it counts as in the week's split, only when the type and muscles don't already say it; usually null."),
       rpe: z.number().min(1).max(10).nullable(),
       duration_min: z.number().int().positive().nullable().describe("Only for untracked workouts with a stated duration."),
       time_hint: z.object({ start: hhmm, end: hhmm }).nullable().describe("Local window when it happened, if stated."),
@@ -588,6 +600,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           Object.fromEntries(args.muscle_intensity.map((item) => [item.muscle, item.intensity])),
           muscleGroups
         ),
+        counts_as: cleanTags(args.counts_as, args.workout_type, muscleGroups),
         rpe: args.rpe,
         duration_min: args.untracked ? args.duration_min : null,
         time_hint: args.time_hint,

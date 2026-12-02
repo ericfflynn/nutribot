@@ -389,6 +389,11 @@ alter table public.workout_sessions
 alter table public.workout_sessions
   add column if not exists muscle_intensity jsonb not null default '{}'::jsonb;
 
+-- Split tags (Dec 2, 2026): what the workout counts as in the week's split
+-- (strength, cardio, core, mobility). Null counts by type and muscles.
+alter table public.workout_sessions
+  add column if not exists counts_as text[];
+
 create index if not exists workout_sessions_user_date_idx
   on public.workout_sessions (user_name, entry_date desc);
 

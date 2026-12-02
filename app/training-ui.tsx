@@ -18,6 +18,10 @@ import {
   MUSCLES,
   WORKOUT_TYPES,
   WORKOUT_TYPE_LABELS,
+  ACTIVITY_LABELS,
+  TAG_KINDS,
+  defaultTags,
+  type TagKind,
   currentMuscles,
   groupOf,
   intensityFromRpe,
@@ -148,6 +152,51 @@ export function LabelButton({
 // Group first, then muscles. Tapping a group selects the whole group and
 // shows its muscles; picking muscles narrows it, and unpicking the last one
 // goes back to the whole group. Tapping the group again clears it.
+// What a workout counts as in the week's split. Null follows the type and
+// muscles (shown live as the defaults); tapping a chip sets the workout's own
+// tags, and at least one stays on.
+function CountsAsPicker({
+  value,
+  workoutType,
+  muscleGroups,
+  onChange
+}: {
+  value: TagKind[] | null;
+  workoutType: WorkoutType;
+  muscleGroups: MuscleName[];
+  onChange: (next: TagKind[] | null) => void;
+}) {
+  const shown = value ?? defaultTags(workoutType, muscleGroups);
+  const toggle = (kind: TagKind) => {
+    const next = shown.includes(kind) ? shown.filter((item) => item !== kind) : [...shown, kind];
+    if (next.length) onChange(TAG_KINDS.filter((item) => next.includes(item)));
+  };
+  return (
+    <fieldset className="workout-editor-groups">
+      <legend>Counts as</legend>
+      <div className="muscle-row">
+        {TAG_KINDS.map((kind) => {
+          const on = shown.includes(kind);
+          return (
+            <button key={kind} type="button" className={on ? "muscle-toggle on" : "muscle-toggle"} aria-pressed={on} onClick={() => toggle(kind)}>
+              {ACTIVITY_LABELS[kind]}
+            </button>
+          );
+        })}
+      </div>
+      <p className="workout-editor-hint">
+        {value ? (
+          <button type="button" className="text-button" onClick={() => onChange(null)}>
+            Use default
+          </button>
+        ) : (
+          "From the type and muscles. Points always come from the muscles."
+        )}
+      </p>
+    </fieldset>
+  );
+}
+
 export function MusclePicker({ value, onChange }: { value: MuscleName[]; onChange: (next: MuscleName[]) => void }) {
   const active = (group: MuscleGroup) => value.some((name) => groupOf(name) === group);
 
@@ -346,7 +395,8 @@ export function WorkoutEditor({
   workoutType,
   muscleGroups,
   muscleIntensity,
-  rpe
+  rpe,
+  countsAs = null
 }: {
   id: string;
   name: string;
@@ -354,6 +404,7 @@ export function WorkoutEditor({
   muscleGroups: MuscleName[];
   muscleIntensity: MuscleIntensity;
   rpe: number | null;
+  countsAs?: TagKind[] | null;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -364,6 +415,7 @@ export function WorkoutEditor({
   const [groups, setGroups] = useState<MuscleName[]>(current.muscleGroups);
   const [intensity, setIntensity] = useState<MuscleIntensity>(current.muscleIntensity);
   const [effort, setEffort] = useState(rpe == null ? "" : String(rpe));
+  const [tags, setTags] = useState<TagKind[] | null>(countsAs);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -374,6 +426,7 @@ export function WorkoutEditor({
     setGroups(current.muscleGroups);
     setIntensity(current.muscleIntensity);
     setEffort(rpe == null ? "" : String(rpe));
+    setTags(countsAs);
     setConfirmDelete(false);
     setError(null);
   }
@@ -426,6 +479,7 @@ export function WorkoutEditor({
         </select>
       </label>
       <IntensityPicker names={groups} rpe={effort === "" ? null : Number(effort)} value={intensity} onChange={setIntensity} />
+      <CountsAsPicker value={tags} workoutType={draftType} muscleGroups={groups} onChange={setTags} />
       {error ? <p className="workout-editor-error">{error}</p> : null}
       <div className="workout-editor-actions">
         <button
@@ -451,7 +505,8 @@ export function WorkoutEditor({
                 workoutType: draftType,
                 muscleGroups: groups,
                 muscleIntensity: intensity,
-                rpe: effort === "" ? null : Number(effort)
+                rpe: effort === "" ? null : Number(effort),
+                countsAs: tags
               })
             )
           }
