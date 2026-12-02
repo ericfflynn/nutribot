@@ -167,6 +167,7 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
         <span className="draft-kind">
           {(WORKOUT_TYPE_LABELS[draft.workout_type] ?? "workout").toLowerCase()}
           {day ? ` · ${day}` : ""}
+          {draft.counts_as?.length ? ` · counts as ${draft.counts_as.join(" + ")}` : ""}
         </span>
         <strong>{draft.rpe != null ? `RPE ${draft.rpe}` : "RPE ?"}</strong>
       </div>
@@ -868,7 +869,10 @@ export function ChatSheet({ date, today }: { date: string; today: string }) {
       const detail = (event as CustomEvent<{ text?: string; send?: boolean }>).detail;
       const text = detail?.text ?? "";
       setOpen(true);
-      if (text) setPrefill({ text, send: detail?.send });
+      // Every open sets the prefill afresh: the thread remounts with the sheet,
+      // so a stale { send: true } would go out again (the morning journal resent
+      // on reopen, Dec 1, 2026).
+      setPrefill(text ? { text, send: detail?.send } : undefined);
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
@@ -914,7 +918,14 @@ export function ChatSheet({ date, today }: { date: string; today: string }) {
   return (
     <>
       {open ? null : (
-        <button type="button" className="fab" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="fab"
+          onClick={() => {
+            setPrefill(undefined);
+            setOpen(true);
+          }}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 5h16v11H9l-5 4z" />
           </svg>

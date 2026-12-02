@@ -3188,6 +3188,12 @@ button.fab {
   border: 0;
 }
 
+.workout-editor-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .workout-editor-groups legend {
   margin-bottom: 4px;
   color: var(--muted);
@@ -5325,6 +5331,17 @@ details[open] .journal-preview {
   color: var(--ink);
   font-size: 14px;
   padding: 5px 9px;
+}
+
+.missing-pills small {
+  color: inherit;
+  opacity: 0.6;
+  font-size: 12px;
+  margin-left: 5px;
+}
+
+.missing-pills span.done {
+  color: var(--muted);
 }
 
 .missing-pills span.untouched {

@@ -5,11 +5,15 @@ import { test } from "node:test";
 import {
   activityCategoriesOf,
   activityCategoryOf,
+  cleanTags,
+  defaultTags,
+  kindsOf,
   chooseMatch,
   currentMuscles,
   describeMuscles,
   groupDayIntensity,
   intensityOf,
+  lastHitAgo,
   loadOf,
   muscleWeekOf,
   type SorenessReport,
@@ -30,6 +34,31 @@ test("legacy Abs counts for Upper and Lower Abs, not Obliques", () => {
   assert.equal(loadOf(sessions, "Upper Abs", TODAY).points, 2);
   assert.equal(loadOf(sessions, "Lower Abs", TODAY).points, 2);
   assert.equal(loadOf(sessions, "Obliques", TODAY).points, 0);
+});
+
+test("lastHitAgo is days since the newest hit, null when never hit", () => {
+  const sessions = [session("2026-10-12", ["Chest"], 7), session("2026-10-16", ["Chest"], 5), session("2026-10-14", ["Back"], 5)];
+  assert.equal(lastHitAgo(sessions, "Chest", TODAY), 2);
+  assert.equal(lastHitAgo(sessions, "Lats", TODAY), 4);
+  assert.equal(lastHitAgo(sessions, "Quads", TODAY), null);
+});
+
+test("split tags: defaults from type and muscles, stored only when different", () => {
+  assert.deepEqual(defaultTags("strength", ["Chest", "Upper Abs"]), ["strength", "core"]);
+  assert.deepEqual(defaultTags("run"), ["cardio"]);
+  assert.deepEqual(defaultTags("yoga"), ["mobility"]);
+  // Aerobics with dead hangs: cardio by default; the tag matches, so nothing is stored.
+  assert.deepEqual(defaultTags("class", ["Cardio", "Forearms"]), ["cardio"]);
+  assert.equal(cleanTags(["cardio"], "class", ["Cardio", "Forearms"]), null);
+  assert.equal(cleanTags([], "class", []), null);
+  assert.deepEqual(cleanTags(["strength", "cardio"], "class", ["Cardio", "Chest"]), ["strength", "cardio"]);
+});
+
+test("split tags replace the kinds from type and muscles; a sport stays a sport", () => {
+  assert.deepEqual(kindsOf("strength", ["Forearms", "Cardio", "Mobility"], ["cardio", "mobility"]), ["cardio", "mobility"]);
+  assert.deepEqual(kindsOf("class", ["Chest"], ["strength", "cardio"]), ["strength", "cardio"]);
+  assert.deepEqual(kindsOf("sport", ["Obliques"], ["core"]), ["sport", "core"]);
+  assert.deepEqual(kindsOf("strength", ["Forearms"], null), ["strength"]);
 });
 
 test("legacy names still read: Biceps and Abs are muscles of Arms and Core", () => {
