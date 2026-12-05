@@ -2588,6 +2588,36 @@ button.fab {
   white-space: pre-wrap;
 }
 
+/* A profile proposal: sentences out (struck) and in (+). */
+.profile-diff {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.profile-diff li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.profile-diff li > span {
+  font-weight: 700;
+  text-align: center;
+}
+
+.profile-diff-out {
+  color: var(--muted);
+}
+
+.profile-diff-in > span {
+  color: var(--accent);
+}
+
 .draft-ratings {
   display: flex;
   flex-wrap: wrap;

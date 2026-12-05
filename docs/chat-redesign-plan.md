@@ -22,6 +22,8 @@ The chat works as a logging tool, and it reads like one (the owner, December 4, 
 
 ## Phase 1: The profile
 
+Progress (December 4, 2026): storage, the chat's tools and the interview guide, the proposal card, and the profile in every chat prompt are built. Still to build: the Profile page, Undo after Save, the profile in the morning call, and folding today's memories in.
+
 One document about the owner, in prose sections, always in context for the chat and the morning call.
 
 | Section | What | Changes |

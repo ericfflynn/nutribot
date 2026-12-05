@@ -855,3 +855,32 @@ create table if not exists public.exercise_goals (
 create index if not exists exercise_goals_exercise_idx on public.exercise_goals (user_name, exercise_id);
 
 alter table public.exercise_goals enable row level security;
+
+-- The owner's profile (December 4, 2026; docs/chat-redesign-plan.md): one row
+-- per section, addressed to them, always in the chat's context. checked_at is
+-- the last time they confirmed it; each section's check-in rhythm is in code
+-- (lib/profile-core.ts). Every version is kept for history and undo.
+create table if not exists public.profile_sections (
+  user_name text not null,
+  section text not null check (section in ('direction', 'goals', 'now', 'people', 'what_works')),
+  body text not null,
+  updated_at timestamptz not null default now(),
+  checked_at timestamptz not null default now(),
+  primary key (user_name, section)
+);
+
+create table if not exists public.profile_versions (
+  id uuid primary key default gen_random_uuid(),
+  user_name text not null,
+  section text not null,
+  body text not null,
+  reason text not null,
+  source text not null check (source in ('interview', 'chat', 'page', 'dream')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists profile_versions_user_section_idx
+  on public.profile_versions (user_name, section, created_at desc);
+
+alter table public.profile_sections enable row level security;
+alter table public.profile_versions enable row level security;

@@ -30,6 +30,7 @@ import {
 import { deleteJournalEntry, listJournalTags, overwriteJournalEntry, saveJournalEntry, updateJournalEntry } from "@/lib/journal";
 import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
+import { saveProfileSection } from "@/lib/profile";
 import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
@@ -464,6 +465,15 @@ export async function saveDraftAction(
         revalidatePath("/training");
       } else if (stored.type === "memory") {
         throw new Error("Memories save on their own.");
+      } else if (stored.type === "profile") {
+        savedId = await saveProfileSection(client, user.name, {
+          section: stored.section,
+          body: stored.after,
+          reason: stored.reason,
+          source: stored.source,
+          before: stored.before
+        });
+        saved = { ...stored, saved_id: savedId };
       } else {
         let healthRecordKey = stored.untracked ? null : (stored.match.match?.id ?? null);
         let linkedBy = stored.linked_by;

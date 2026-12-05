@@ -24,6 +24,8 @@ import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
 import { listHealthDays, listHealthWorkouts, listWeighIns } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
+import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
+import { describeProfile } from "./profile-core";
 import {
   getMacroEntry,
   getUserGoals,
@@ -137,7 +139,7 @@ export type ZoneGoalsDraft = {
 
 // MemoryNote isn't a draft (it's saved already), but rides with them on a reply.
 // IllnessDraft is from before ailments (Nov 10, 2026): old replies still show it.
-export type Draft = MealDraft | WorkoutDraft | IgnoreDraft | ZoneGoalsDraft | CheckinDraft | FeedbackDraft | AilmentDraft | IllnessDraft | ExerciseDraft | TopSetDraft | ExerciseGoalDraft | MemoryNote;
+export type Draft = MealDraft | WorkoutDraft | IgnoreDraft | ZoneGoalsDraft | CheckinDraft | FeedbackDraft | AilmentDraft | IllnessDraft | ExerciseDraft | TopSetDraft | ExerciseGoalDraft | MemoryNote | ProfileDraft;
 
 // An assistant turn carries what it looked up; the last few replies show it
 // in full (historyFrom in lib/chat.ts decides which).
@@ -168,7 +170,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...MEMORY_TOOLS];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...MEMORY_TOOLS, ...PROFILE_TOOLS];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -296,6 +298,8 @@ ${HEALTH_PROMPT}
 
 ${BODY_PROMPT}
 
+${PROFILE_PROMPT}
+
 ${MEMORY_PROMPT}
 
 ## Everything else
@@ -349,7 +353,7 @@ function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedD
   }
   if (openDrafts.length) {
     const summary = openDrafts.map((draft) =>
-      draft.type === "journal" || draft.type === "habits" || draft.type === "habit" || draft.type === "feedback" || draft.type === "ignore" || draft.type === "zone_goals" || draft.type === "illness" || draft.type === "ailment" || draft.type === "exercise" || draft.type === "top_set" || draft.type === "exercise_goal" || draft.type === "memory"
+      draft.type === "journal" || draft.type === "habits" || draft.type === "habit" || draft.type === "feedback" || draft.type === "ignore" || draft.type === "zone_goals" || draft.type === "illness" || draft.type === "ailment" || draft.type === "exercise" || draft.type === "top_set" || draft.type === "exercise_goal" || draft.type === "memory" || draft.type === "profile"
         ? draft
         : draft.type === "meal"
         ? {
@@ -393,7 +397,9 @@ export async function runBrain(message: string, context: BrainContext): Promise<
   const memories = await listMemories(db, userName);
   const weighIns = memories.some((memory) => memory.target?.metric === "weight_lb") ? await listWeighIns(userName, addDays(today, -60), today) : [];
   const recall = recallFor(memories, today);
-  const aboutThem = await describeRecentDays(db, userName, today);
+  const [recentDays, profile] = await Promise.all([describeRecentDays(db, userName, today), getProfile(db, userName)]);
+  // The profile comes first: who they are, then how the last week went.
+  const aboutThem = [describeProfile(profile, today), recentDays].filter(Boolean).join("\n\n");
   const withMemories = <T extends object>(value: T, lines: string[]) => (lines.length ? { ...value, memories: lines } : value);
 
   // Drafts this reply produced, keyed by id so a revision replaces in place.
@@ -821,6 +827,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           ...bodyTools({ db, userName, today, recall }),
           ...feedbackTools({ db, userName, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
+          ...profileTools({ db, userName, today, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...memoryTools({ db, userName, dryRun: context.dryRun, putNote: (note) => drafts.set(note.id, note) }),
           ...ailmentTools({
             db,
