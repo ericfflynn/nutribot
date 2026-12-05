@@ -13,6 +13,7 @@ import { NutritionCard } from "./nutrition-toggle";
 import { DayStrip, type StripDay } from "./day-strip";
 import { ScoreSummary, type Score } from "./score-summary";
 import { TodayCheckin } from "./today-checkin";
+import { CallWatcher } from "./call-watcher";
 import { RefreshButton } from "./refresh-button";
 import { EntryCard } from "./entry-card";
 import { AppShell, GoalsForm, Login } from "./shared-ui";
@@ -396,6 +397,7 @@ export default async function Home({ searchParams }: PageProps) {
   const today = todayLocalDate();
   const date = params?.date && isValidLocalDate(params.date) && params.date < today ? params.date : today;
   const isToday = date === today;
+  const isHealthOwner = user.name === process.env.GOOGLE_HEALTH_USER;
   const headerAction = isToday ? null : (
     <Link className="pill-button" href="/">
       Today
@@ -757,6 +759,8 @@ export default async function Home({ searchParams }: PageProps) {
       {isToday && checkinReady && !answered ? (
         <TodayCheckin key={checkinKind} date={date} kind={checkinKind} kicker={checkin.kicker} headline={"headline" in checkin ? checkin.headline : null} text={checkin.text} ask={"ask" in checkin ? checkin.ask : null} call={checkin.call} replies={checkin.replies} allowMore={!evening} />
       ) : null}
+      {/* The morning card shows once the call is made; this asks for it and refreshes. */}
+      {isToday && !evening && !checkinReady && !answered && isHealthOwner ? <CallWatcher /> : null}
 
       <ScoreSummary
         scores={scores}

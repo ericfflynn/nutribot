@@ -268,6 +268,8 @@ The note is 2-4 sentences: what you see, what to do today, and one thing that he
 
 <unlabeled_workouts>, when present, lists watch workouts from yesterday or today that nothing was logged for, so the body state doesn't know which muscles they trained. Remind them in the note to label it in chat ("label last night's 6 pm workout in chat so I can count it"), and if it was likely strength, don't plan muscles it may have hit as if they were rested; say so in reasons. If ask is otherwise null, ask what it was ("What did you train at 6 pm yesterday?").
 
+<unlogged_habits>, when present, lists habits tracked yesterday that nothing was logged for, not even a "none", so the body state can't tell whether they explain last night's sleep or this morning's recovery. Remind them in the note to log them in chat ("log last night's drinks in chat"), naming the ones that matter most for how they slept and recovered; if the numbers look off for no clear reason, say a missing log may be why rather than guessing. Don't assume either way about what happened. If ask is otherwise null, ask about the one that matters most ("Any drinks last night?").
+
 Call submit_call once with the call. If it comes back with an error, fix that and call it again.`;
 }
 
@@ -347,6 +349,13 @@ export function unlabeledWorkouts(fitbit: BodySources["fitbit"], date: string) {
     .map((workout) => ({ day: workout.day, started: workout.startedAt.slice(11), name: workout.name, minutes: workout.activeMinutes }));
 }
 
+// Habits tracked yesterday with nothing logged, not even a "none". The body
+// state can't say whether they explain last night's sleep or this morning's
+// recovery, so the call asks the owner to log them (Dec 5, 2026).
+export function unloggedHabits(state: Pick<BodyState, "lifestyle">) {
+  return state.lifestyle.habits.yesterday.filter((item) => item.outcome === "unknown").map((item) => item.habit);
+}
+
 // The days the owner planned themselves, from the latest call earlier this
 // week that has a week plan: today's and the days after it. Each call copies
 // them forward (theirs true), so a plan given on Monday still holds on Friday.
@@ -381,6 +390,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
       describeRecentConversations(db, userName, date)
     ]);
     const unlabeled = unlabeledWorkouts(sources.fitbit, date);
+    const unlogged = unloggedHabits(state);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
     let made: DailyCall | null = null;
     const server = "nutribot_call";
@@ -393,6 +403,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
         `<week>\n${JSON.stringify(weekContext(state, guardrails, sources))}\n</week>`,
         planned.length ? `<their_plan>\n${JSON.stringify(planned)}\n</their_plan>` : "",
         unlabeled.length ? `<unlabeled_workouts>\n${JSON.stringify(unlabeled)}\n</unlabeled_workouts>` : "",
+        unlogged.length ? `<unlogged_habits>\n${JSON.stringify({ day: addDays(date, -1), habits: unlogged })}\n</unlogged_habits>` : "",
         lastEntries.length
           ? `<journal>\n${lastEntries.map((entry) => `${entry.date} ${entry.kind}: ${entry.body}`).join("\n")}\n</journal>`
           : "",

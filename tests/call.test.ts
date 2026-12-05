@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
+import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, unloggedHabits, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
 import type { BodyState } from "@/lib/body-state/types";
 import type { WorkoutSession } from "@/lib/workouts";
 
@@ -92,4 +92,10 @@ test("unlabeled workouts: yesterday and today, not logged, ignored or walks", ()
     TODAY
   );
   assert.deepEqual(found, [{ day: "2026-11-11", started: "18:05", name: "Weights", minutes: 55 }]);
+});
+
+test("unlogged habits: tracked yesterday with nothing logged", () => {
+  const item = (habit: string, outcome: "unknown" | "met" | "used" | "miss-1") => ({ habit, outcome, level: 0, lateMinutes: null });
+  const state = { lifestyle: { habits: { yesterday: [item("Drinks", "unknown"), item("Reading", "met"), item("Nicotine", "unknown"), item("Steps", "miss-1")] } } };
+  assert.deepEqual(unloggedHabits(state as never), ["Drinks", "Nicotine"]);
 });

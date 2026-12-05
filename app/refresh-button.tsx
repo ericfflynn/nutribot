@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { refreshHealthAction } from "./actions";
+import { HEALTH_SYNCED_EVENT } from "./call-watcher";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -46,6 +47,8 @@ export function HealthAutoSync() {
       } finally {
         inFlight = false;
         setSyncing(false);
+        // Today's call watcher, if it's waiting, asks again now.
+        window.dispatchEvent(new Event(HEALTH_SYNCED_EVENT));
       }
     }
     sync();
