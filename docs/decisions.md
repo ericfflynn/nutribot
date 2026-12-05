@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-04
 
+### Chats carry across days as summaries; every turn at medium effort
+- **Decided:** each day's chat starts fresh, and a conversation that's been left behind gets a short note from Claude. The chat and the morning call read the last week's notes. Every chat turn runs at medium effort.
+- **Why:** the owner wanted continuity without replaying every thread (December 4, 2026), and the same effort for everything rather than guessing per message.
+- **Instead of:** one rolling thread with older turns summarized; low effort for logging and higher for conversation.
+
 ### Profile replaces memories and the Chat tab
 - **Decided:** the old memories are retired (all marked forgotten, not deleted) and the chat no longer saves or reads them; the profile is the one picture of the owner, for the chat and the morning call. Training preferences return through the profile's What works. The Profile tab takes the Chat tab's place; the chat is the floating button on every tab, and `/chat` stays for reminders. `/memories` redirects to Profile.
 - **Why:** the owner wanted to start fresh with the profile rather than fold a dozen flat notes into it (December 4, 2026), and wanted the profile one tap away.

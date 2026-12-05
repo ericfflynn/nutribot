@@ -89,7 +89,6 @@ export const CHECKIN_TOOLS = ["draft_journal", "draft_habits", "draft_habit", "l
 
 export const CHECKIN_PROMPT = `## Journal
 - Call draft_journal for a check-in answer, or when they ask to journal something ("put that in my journal"). Keep body in their words, lightly cleaned up (typos, filler); never shorten it into a summary.
-- When they share how they feel or how their day is going in conversation, without asking to journal it, talk with them first. If it says how they feel or what's going on with them (a mood, a struggle, a stressor, an event, a binge), also call draft_journal with offer true; skip it only for small talk and plain questions, and when unsure, offer, since it costs them nothing. It shows as a small "Save to journal" button under your reply, so don't mention it, call it a draft or ask them to review it. At most one offer per reply, and don't offer again for the same thing.
 - Mood is the main rating: ${MOOD_LABELS.map((label, index) => `${index + 1} ${label}`).join(", ")}. It's how they feel emotionally.
 - Stress is optional and separate: ${STRESS_LABELS.map((label, index) => `${index + 1} ${label}`).join(", ")}. It's pressure or strain, not mood. Set it only when they talk about pressure, worry or calm; never work it out from mood, and never set mood from stress. A great mood can come with high stress.
 - energy (1 drained, 5 energized) and soreness (1 none, 5 very sore) are optional too. Every rating the text doesn't support is null, never a guess.

@@ -15,7 +15,9 @@ The chat is a health assistant first and a logger second (decided Oct 31, [decis
 5. The route stores the user message and the reply (with its drafts) in `chat_messages` and returns them.
 6. Nothing else is written until the owner taps **Save** (or **Update**, for an edit) on a draft (`saveDraftAction` in `app/actions.ts`), which saves the server's stored copy of the draft, never data from the browser.
 
-Model: `claude-sonnet-5-5` at low effort, overridable with `CLAUDE_MODEL`. A turn takes about 5–15 seconds.
+Model: `claude-sonnet-5-5` at medium effort (since December 4, 2026), overridable with `CLAUDE_MODEL`. A turn takes about 5–15 seconds.
+
+**The prompt** (rewritten December 4, 2026, [chat-redesign-plan.md](chat-redesign-plan.md), Phase 2) is short: who Claude is to the owner, how to talk with them, when a message gets drafts, and how to write. Each kind of record's detailed rules (meals, workouts, check-ins, ailments, exercises, feedback, revising the call) come from `get_rules` (`lib/brain-rules.ts`), read before drafting in that area. Code holds it to that: a drafting tool refuses until its area's rules were read this turn or are in a recent reply's lookups. `npm run eval:chat` replays a private set of real messages (`evals/private/`, gitignored) dry, to compare prompts.
 
 ## Running in production
 
@@ -46,11 +48,12 @@ Model: `claude-sonnet-5-5` at low effort, overridable with `CLAUDE_MODEL`. A tur
 
 ## Memory
 
-Claude remembers nothing between requests. Each turn it sees only what the route sends: the current conversation's last 10 messages, its unsaved drafts, and today's date and time. Since December 4, 2026 each reply also saves what it looked up (`chat_messages.lookups`: its `get_` and `list_` tool calls and results, each cut at 6,000 characters, `lib/lookups.ts`), never sent to the page; the next turns see the last 3 replies' lookups in full and older ones as a line of calls, so a follow-up ("why?") builds on what was read ([chat-redesign-plan.md](chat-redesign-plan.md), Phase 3). **New chat** (`newChatAction`) starts a fresh conversation, and so does a new day: when the latest conversation's last message is from before today (local), `currentConversation` starts another. Old conversations stay in the database but aren't shown or sent. **The profile** (since December 4, 2026, `lib/profile.ts`, [chat-redesign-plan.md](chat-redesign-plan.md)) starts every prompt as `<profile>`, ahead of `<recent_days>`: five sections addressed to the owner, with check-ins due. Tools: `get_profile`, `get_interview_guide` (the interview's instructions, loaded on demand), `draft_profile` (a card of what changes, saved on Save, refused if the section changed meanwhile) and `mark_profile_checked`. Long-term memory is the logged data itself, which Claude reads through its list tools and `get_goals`, plus **memories** (since November 6, 2026, `lib/memories.ts`).
+Claude remembers nothing between requests. Each turn it sees only what the route sends: the current conversation's last 10 messages, its unsaved drafts, and today's date and time. Since December 4, 2026 each reply also saves what it looked up (`chat_messages.lookups`: its `get_` and `list_` tool calls and results, each cut at 6,000 characters, `lib/lookups.ts`), never sent to the page; the next turns see the last 3 replies' lookups in full and older ones as a line of calls, so a follow-up ("why?") builds on what was read ([chat-redesign-plan.md](chat-redesign-plan.md), Phase 3). **New chat** (`newChatAction`) starts a fresh conversation, and so does a new day: when the latest conversation's last message is from before today (local), `currentConversation` starts another. Old conversations stay in the database but aren't shown or sent. **The profile** (since December 4, 2026, `lib/profile.ts`, [chat-redesign-plan.md](chat-redesign-plan.md)) starts every prompt as `<profile>`, ahead of `<recent_days>`: five sections addressed to the owner, with check-ins due. Tools: `get_profile`, `get_interview_guide` (the interview's instructions, loaded on demand), `draft_profile` (a card of what changes, saved on Save, refused if the section changed meanwhile) and `mark_profile_checked`. Long-term memory is the logged data itself, which Claude reads through its list tools and `get_goals`. Memories (`chat_memories`, November 6 to December 4, 2026) are retired: the profile replaced them, and they're no longer read or written.
+
+**Recent conversations:** each conversation, once it's left behind (a new day or **New chat**), gets a note of a few sentences from Claude in `chat_conversations.summary` (`lib/chat-summaries.ts`), written the next time `ensureDailyCall` runs (the cron and app-open syncs). Every turn starts with the last 7 days' notes as `<recent_conversations>`, after `<recent_days>`, leaving out the conversation in progress; the morning call reads them too.
 
 **Recent days:** every turn also starts with `<recent_days>` (`describeRecentDays` in `lib/brain.ts`): the last 7 days of stored body-state headlines, today's in full and earlier days only what wasn't good, and the last 14 days of journal entries, so the chat knows the owner before it calls a tool.
 
-**Memories** ([memory.md](memory.md), v2 since November 24, 2026) are what Claude keeps about the owner in `chat_memories`, one per row: a kind (`preference`, `situation`, `goal`, `fact`, `pattern`) that says how long it lasts, and areas (body-state paths, plus `chat`) that say where it's used. Each turn starts with only the core in `<memories>` (goals, live situations, `chat` preferences, facts while 20 or fewer) and the ones whose `follow_up_on` day has come in `<follow_ups_due>`. The rest ride in a `memories` field on the tools for their area: `get_body_state`, `draft_workout` and `list_workouts` (training), `draft_meal` and `get_goals` (food), `list_habits` and `draft_habits` (habits). The morning call reads training preferences, goals and live situations. A situation needs a review day and fades a week after it unless updated. Unlike everything else the chat writes, memories save right away, with no card: Claude saves what will matter later on its own, and always when told "remember …" (`told`). The reply carries a note for each memory saved or changed (a `memory` entry in its drafts, never a draft: it's already saved), shown as a small "Remembered: …" line with **Undo** (`undoMemoryAction`: a new memory is forgotten, a change reverted). Claude changes memories with `update_memory`, marks situations and goals resolved when they're over and memories forgotten when wrong; rows are never deleted. Memories live in the chat only: there's no page for them; the owner asks what it remembers or tells it to change or forget something.
 
 ## Tools
 
@@ -73,11 +76,11 @@ Claude remembers nothing between requests. Each turn it sees only what the route
 | `list_body_states` | Read-only: stored body states over a range (up to 366 days): each day's domain and area statuses and headlines, plus areas asked for in full by path; with `versions` for one day, every version of it (what the app believed as the day went on). |
 | `list_ailments`, `draft_ailment` | Since November 10, 2026 ([ailments.md](ailments.md)): read open and recent ailments (illness, injury, pain) with what they limit; change an ailment or log a past one. Today's reports are lines on the journal card (`draft_journal`'s `ailments`, and `fine_today` for a false alarm). Replaced: |
 | `draft_illness`, `list_illness` | Logs how sick the owner is on a day or a run of days (severity 0 Better to 3 Very sick, symptoms from a fixed list, a note), saved to `illness_days` on Save; and reads logged days, episodes, whether they count as sick today and today's watch illness signal. [illness.md](illness.md). |
-| `remember`, `update_memory`, `list_memories` | Saves a memory right away (kind, one self-contained sentence, areas, `follow_up_on` (required for a situation), a goal's `target`, `told`); changes one (any of those, or status `resolved` / `forgotten`); finds them by area, kind and words, resolved and stale ones too on request. See Memory. |
+| `get_rules` | The rules for one or more kinds of record (`lib/brain-rules.ts`); drafting tools refuse until their area's are read. |
 | `list_exercises`, `draft_exercise`, `draft_top_set`, `draft_exercise_goal` | The exercise list (the source of truth for lifts and holds: names, aliases, measure, muscles by the body map's names) and the chat's management of it (create, update, merge, delete), notable top sets with their PRs, and goals per exercise. Each change is a card saved on Save ([exercises.md](exercises.md)). `lib/exercises.ts`. |
 | `draft_feedback`, `list_feedback` | Queues a bug, change or idea about the app itself (one draft per item, saved to `app_feedback` on Save) for the next dev pass, or changes a saved one (`feedback_id`): rewording, or marking it done or dropped. Items are never deleted. `list_feedback` lists the queue with ids. `lib/feedback.ts`. |
 
-Tools only build drafts, except the memory tools, which save; the rest only read.
+Tools only build drafts or read; nothing the chat does is saved until the owner taps a card.
 
 ## Drafts
 
@@ -136,9 +139,10 @@ Tested against the Fitbit history (June–October 2026): with the type filter, 4
 - `chat_messages`: the messages, each in a conversation. Assistant rows carry their drafts in `drafts` (JSONB).
 - `workout_sessions`: one row per logged workout. `match_status` is `linked` (with `health_record_key`), `pending` or `untracked`. A unique index stops one Fitbit workout from being linked twice.
 - `macro_entries.meal_type`: set for meals saved from chat.
-- `chat_memories`: the chat's memories about the owner (kind, content, status active / resolved / forgotten, `told`, `follow_up_on`).
+- `chat_memories`: the retired memories (November 6 to December 4, 2026), kept but no longer read.
+- `chat_conversations.summary`: Claude's note on a conversation once it's left behind (see Memory).
 
 ## Trying it
 
-- `npm run brain -- "chest and tris, hard"` runs one turn in the terminal. It reads the database but writes nothing: no chat rows, no sync, no memories (the reply still shows what it would have remembered). Add `--date YYYY-MM-DD` to log against another day.
+- `npm run brain -- "chest and tris, hard"` runs one turn in the terminal. It reads the database but writes nothing: no chat rows, no sync, no call revisions. Add `--date YYYY-MM-DD` to log against another day.
 - `npm run dev`, then tap **Chat** on any tab.

@@ -11,6 +11,8 @@ import { listJournalEntries } from "../journal";
 import { appendAssistantMessage, currentConversation } from "../chat";
 import { getProfile } from "../profile";
 import { describeProfile } from "../profile-core";
+import { describeRecentConversations, summarizeConversations } from "../chat-summaries";
+import { describeLastDays } from "./last-days";
 import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, muscleCapsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
 import { callOf, morningBrief } from "./brief";
 import { buildBodyState } from "./build";
@@ -250,7 +252,7 @@ function callPrompt(today: string) {
   return `You make the owner's training call for today, ${today}, in NutriBot, their private health app. The app has already worked out the facts (the body state) and the limits for today (guardrails). Inside the limits the decision is yours: rest or train, what kind, which day type and muscles, and how hard. The rule-based pick is a sensible default, not an order: change it when their journal, profile or data say something it can't see (journaled knee pain, a big week at work, a goal), and say why in reasons.
 
 How to decide:
-- Their body first: illness, readiness and recovery, sleep, what's sore. Then what's due (training.due, days since each day type) and the week's split against its targets. Then their life and goals from <profile> and the journal.
+- Their body first: illness, readiness and recovery, sleep, what's sore. Then what's due (training.due, days since each day type) and the week's split against its targets. Then their life and goals from <profile> and the journal. <last_7_days> is how the week flowed, a line a day (sleep, recovery, strain, training, food, habits, mood, the call you made): read today against it (a third short night, a run of hard days, the call they didn't follow). <recent_conversations> is your notes on the last week's chats.
 - A rest or easy day is a good call when the body needs it; say what kind of movement still helps (a walk, mobility).
 - Strength muscles take an intensity each, never above their guardrail.
 - Heart-rate zone goals (training.zones: this week's workout minutes per zone against the weekly goal, the usual week, the pace): plan cardio toward them. When moderate, vigorous or peak is behind pace and the body allows it, a cardio day or a cardio finisher fits: a steady run or ride for moderate, intervals (4 × 4 minutes hard) for vigorous and peak. Say which zone it's for in the note. Lifting earns little of it. Don't chase minutes on a rest or easy day.
@@ -371,10 +373,12 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
   const fallback = rulesCall(state, madeAt);
   const date = state.meta.date;
   try {
-    const [journal, profile, planned] = await Promise.all([
+    const [journal, profile, planned, lastDays, conversations] = await Promise.all([
       listJournalEntries(db, userName, addDays(date, -3), date),
       getProfile(db, userName),
-      theirPlan(db, userName, date)
+      theirPlan(db, userName, date),
+      describeLastDays(db, userName, state, sources.sessions),
+      describeRecentConversations(db, userName, date)
     ]);
     const unlabeled = unlabeledWorkouts(sources.fitbit, date);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
@@ -392,7 +396,9 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
         lastEntries.length
           ? `<journal>\n${lastEntries.map((entry) => `${entry.date} ${entry.kind}: ${entry.body}`).join("\n")}\n</journal>`
           : "",
-        describeProfile(profile, date)
+        describeProfile(profile, date),
+        lastDays,
+        conversations
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -490,6 +496,8 @@ const LATE_HOUR = 11;
 export async function ensureDailyCall(db: Pool, userName: string) {
   const now = localDateTime();
   const date = now.slice(0, 10);
+  // Yesterday's chat, summarized before the call reads it (lib/chat-summaries.ts).
+  await summarizeConversations(db, userName, date).catch((error) => console.error("chat summaries failed", error));
   const hour = Number(now.slice(11, 13));
   if (hour < CALL_FROM_HOUR) return { status: "too early" };
   if (await getDailyCall(db, userName, date)) return { status: "already made" };

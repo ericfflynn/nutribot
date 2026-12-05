@@ -153,8 +153,9 @@ export function profileTools(context: {
   today: string;
   resolveDraftId: (replaces: string | undefined) => DraftSlot;
   putDraft: (draft: ProfileDraft) => void;
+  dryRun?: boolean; // npm run brain, evals: mark_profile_checked writes nothing
 }) {
-  const { db, userName, today, resolveDraftId, putDraft } = context;
+  const { db, userName, today, resolveDraftId, putDraft, dryRun = false } = context;
   const section = z.enum(PROFILE_SECTIONS);
 
   const getProfileTool = tool(
@@ -217,7 +218,7 @@ export function profileTools(context: {
     "Record that they confirmed a section is still right, so its check-in restarts. Only after they say so.",
     { section },
     async (args) =>
-      (await markSectionChecked(db, userName, args.section))
+      (dryRun ? (await getProfile(db, userName)).some((entry) => entry.section === args.section) : await markSectionChecked(db, userName, args.section))
         ? text(`${SECTION_INFO[args.section].title} is checked.`)
         : { ...text("That section isn't written yet."), isError: true }
   );

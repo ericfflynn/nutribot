@@ -71,20 +71,24 @@ The domain rules move out of the prompt into instructions loaded when the chat i
 
 **Testing first.** Before rewriting, collect about 20 real phrasings (a meal, a workout, a vent, a question, a mixed report and question, a check-in answer, a correction) and keep them as a test set, outside the repo (see Privacy). Run each through `npm run brain` against the old prompt and the new one. Logging must be at least as accurate; conversation is judged by the owner.
 
+Built December 4, 2026. The core prompt is about 1,700 words (from about 6,800). The rules come from `get_rules`, and code holds the chat to it: a drafting tool refuses until its area's rules were read this turn or are in a recent reply's lookups (`lib/brain-rules.ts`). The journal offer stayed in the core prompt, since it's about conversation rather than logging: with it in the rules, venting got no offer. `npm run eval:chat` replays the private set (25 messages) dry. Against the old prompt, drafts matched apart from one improvement (a top set it had missed). Replies were more personal; the median turn went from 8 to 9 seconds at medium effort.
+
 ## Phase 3: Real conversations
 
 - **The chat remembers its own work** within a conversation: each reply's tool calls and results (what it looked up) are saved on its `chat_messages` row (a `lookups jsonb` column, built December 4, 2026, collected in `runClaude` from the stream it already reads) and written into the next messages' history, the way drafts already are. Not the SDK's `SessionStore`/`resume` (alpha, replays whole sessions, more moving parts) and not hand-built native turns (`query()` takes only user messages). Replay is bounded (the owner, December 4, 2026: not every thread ever):
   - the last few exchanges (about 3) with their full tool results;
   - earlier today as text, each tool result cut to a line ("read sleep for Dec 3");
   - nothing before today; the profile and the continuity choice below carry what lasts.
-- **Effort by message:** higher for conversation, low for plain logging.
-- **Across days:** undecided (below).
+- **Effort:** medium for every turn (the owner, December 4, 2026); judging effort by message wasn't worth the machinery.
+- **Across days** (decided December 4, 2026): each day's thread starts fresh, and once a conversation is left behind Claude writes a note on it (`chat_conversations.summary`, `lib/chat-summaries.ts`): a few sentences on what was talked about, how they seemed, what was decided and what's open. The chat and the morning call read the last 7 days' notes as `<recent_conversations>`. Built December 4, 2026.
 
 ## Phase 4: The morning brief
 
 - Reads the profile.
 - Gets `<last_7_days>`: one line a day with sleep, recovery, strain, workouts (what and how hard), calories and protein against goal, water, habits, mood, and that day's call.
 - Its note can draw on their life, not only training, within the same length.
+
+Built December 4, 2026: the call reads the profile, `<last_7_days>` (`lib/body-state/last-days.ts`, from each day's stored state and the next day's "yesterday") and `<recent_conversations>`.
 
 ## Phase 5: Dreaming
 
@@ -115,6 +119,5 @@ The repo is public. Everything about the owner stays in the database; the repo h
 
 ## Open questions
 
-- **Continuity across days.** A fresh thread each day that starts with a short summary of recent conversations (simpler, bounded), or one rolling thread with older turns summarized (feels more continuous, grows long). Decide in Phase 3.
 - **Where proposals show:** the morning check-in, the Profile page, or both.
 - **The profile's word caps per section,** tuned once the interview has filled it.

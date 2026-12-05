@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       history: historyFrom(thread),
       openDrafts: openDraftsFrom(thread),
       savedDrafts: savedDraftsFrom(thread),
+      conversationId,
       syncIfMissing: true
     });
     const messageId = await appendExchange(db, user.name, conversationId, message, reply);

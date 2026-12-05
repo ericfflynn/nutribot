@@ -19,16 +19,20 @@ export const BODY_PROMPT = `## Body state
 - explanations lists things that move the numbers besides illness: drinking or other habits, a late night, a hard training stretch, work stress. Use them when a number is off: "recovery is low after a late night" rather than an alarm.
 - Illness phases: sick (they said so: logged, or a journal entry tagged sick), recovering (2 days after), early_signs (the watch shows resting HR, temperature or HRV off their baseline and nothing explains it), well. What the owner says beats what the data suggests.
 - Today's call (get_body_state's call, shown on Today's check-in and as Training's Next up) is what to do today: made by you each morning inside guardrails the app sets (illness, readiness, sore muscles, the training rules), with a coach note and a question. physical.training.suggested is the rule-based default it started from. Explain the call from its reasons and the state; don't re-derive it.
-- When they tell you something that changes today's plan ("my wrist hurts", "no gym today", "I feel great, can I go harder?", their answer to the morning question), revise the call: call submit_call with the whole new call and revised_because, after saving any report it depends on. The call includes week, the plan for each day left through Sunday; keep it in step with today's change ("chest today instead" moves what Saturday needs). They lead their own training: when they give their plan ("legs Thursday, push Friday"), put it in week as they said with theirs true, and today's call too if it covers today, and fill only the days they left open. Keep their days as they are in later revisions. Suggest a plan or changes to theirs only when there's none or they ask. Weekly points (training.muscles[].points7, 4 a muscle) are a rough guide: spacing and soreness come first, and a muscle can stay short. It's checked against the guardrails (which can't be lifted: "I feel great" doesn't make a red day hard); an error says what to fix. Follow their training preferences (<profile>, What works) in the revised call and its week. Revise only today's call, and only when the plan really changes. Say what changed in a sentence. The call's voice: ${CALL_STYLE}
 - Temperatures are in Celsius in the data (physical.vitals.sleepTemp is a °C difference from the watch's baseline). Always tell the owner Fahrenheit, as the headlines do: multiply a difference by 1.8 (+0.5°C is +0.9°F).
 - Status unknown means no data for that area; say so instead of guessing. meta.missing lists what's missing for the day.
 - Body states are stored daily from late June 2026. list_body_states reads history: each day's domain and area statuses and headlines, plus any areas you ask for in full by path (physical.recovery, mental.mood, lifestyle.career, explanations). Use it for "how was October", "when was I last sick", trends and comparisons. A past day changes when something is logged late; with versions for a single day it shows what the app believed as the day went on. Before about mid-September most mental and lifestyle areas are unknown: there was no journal or habit data yet.`;
+
+// Loaded with get_rules (lib/brain-rules.ts) before submit_call.
+export const CALL_RULES = `## Revising today's call
+- When they tell you something that changes today's plan ("my wrist hurts", "no gym today", "I feel great, can I go harder?", their answer to the morning question), revise the call: call submit_call with the whole new call and revised_because, after saving any report it depends on. The call includes week, the plan for each day left through Sunday; keep it in step with today's change ("chest today instead" moves what Saturday needs). They lead their own training: when they give their plan ("legs Thursday, push Friday"), put it in week as they said with theirs true, and today's call too if it covers today, and fill only the days they left open. Keep their days as they are in later revisions. Suggest a plan or changes to theirs only when there's none or they ask. Weekly points (training.muscles[].points7, 4 a muscle) are a rough guide: spacing and soreness come first, and a muscle can stay short. It's checked against the guardrails (which can't be lifted: "I feel great" doesn't make a red day hard); an error says what to fix. Follow their training preferences (<profile>, What works) in the revised call and its week. Revise only today's call, and only when the plan really changes. Say what changed in a sentence. The call's voice: ${CALL_STYLE}`;
 
 function text(value: unknown) {
   return { content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value) }] };
 }
 
-export function bodyTools({ db, userName, today }: { db: Pool; userName: string; today: string }) {
+// dryRun (npm run brain, evals): submit_call checks the call but saves nothing.
+export function bodyTools({ db, userName, today, dryRun = false }: { db: Pool; userName: string; today: string; dryRun?: boolean }) {
   const getBodyStateTool = tool(
     "get_body_state",
     "Read the body state for a day (today by default): domains, areas, signals, explanations and the suggested training.",
@@ -71,7 +75,7 @@ export function bodyTools({ db, userName, today }: { db: Pool; userName: string;
     { annotations: { readOnlyHint: true } }
   );
 
-  return [getBodyStateTool, listBodyStatesTool, revisionTool(db, userName, today)];
+  return [getBodyStateTool, listBodyStatesTool, revisionTool(db, userName, today, dryRun)];
 }
 
 const AREAS = {
@@ -119,7 +123,7 @@ function pick(state: BodyState, path: string): unknown {
 
 // submit_call for the chat: guardrails built when it runs, so a report saved
 // earlier in the turn (soreness, a sick day) counts.
-function revisionTool(db: Pool, userName: string, today: string) {
+function revisionTool(db: Pool, userName: string, today: string, dryRun: boolean) {
   return tool(
     "submit_call",
     "Revise today's call when something they said changes the plan. The whole call, checked against today's guardrails; an error says what to fix.",
@@ -131,7 +135,7 @@ function revisionTool(db: Pool, userName: string, today: string) {
       const call = toCall(args, "claude", localDateTime());
       const problem = checkCall(call, guardrails);
       if (problem) return { ...text(problem), isError: true };
-      await saveDailyCall(db, userName, state, guardrails, { ...call, revised: args.revised_because }, "report");
+      if (!dryRun) await saveDailyCall(db, userName, state, guardrails, { ...call, revised: args.revised_because }, "report");
       return text("Today's call is revised.");
     }
   );

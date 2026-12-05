@@ -39,3 +39,6 @@ supabase/.temp/
 # Local database backup (npm run db:backup)
 backups/
 *.tsbuildinfo
+
+# Real chat messages for prompt evals: private, never committed.
+evals/private/

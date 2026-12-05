@@ -476,6 +476,11 @@ create index if not exists chat_messages_conversation_idx
 alter table public.chat_messages
   add column if not exists lookups jsonb not null default '[]'::jsonb;
 
+-- A few sentences about a conversation once it's left behind (December 4,
+-- 2026), read by later chats and the morning call (lib/chat-summaries.ts).
+alter table public.chat_conversations
+  add column if not exists summary text;
+
 alter table public.chat_conversations enable row level security;
 
 -- Journal, habits and reminders (docs/journal-habits-plan.md).
