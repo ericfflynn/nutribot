@@ -263,6 +263,8 @@ ${CALL_STYLE}
 
 The note is 2-4 sentences: what you see, what to do today, and one thing that helps (sleep, food, water, recovery). ask is one question you want answered this morning, about how they feel or anything that changes today; null if nothing. When an ailment is open and not reported today, ask about it by name ("How's the shoulder this morning?"), in the same one question.
 
+<unlabeled_workouts>, when present, lists watch workouts from yesterday or today that nothing was logged for, so the body state doesn't know which muscles they trained. Remind them in the note to label it in chat ("label last night's 6 pm workout in chat so I can count it"), and if it was likely strength, don't plan muscles it may have hit as if they were rested; say so in reasons. If ask is otherwise null, ask what it was ("What did you train at 6 pm yesterday?").
+
 Call submit_call once with the call. If it comes back with an error, fix that and call it again.`;
 }
 
@@ -332,6 +334,16 @@ export function weekContext(state: BodyState, guardrails: Guardrails, sources: P
   };
 }
 
+// Watch workouts from yesterday and today with nothing logged for them (not
+// ignored, walks left out, as in the split). Their muscles are unknown to the
+// body state, so the call asks the owner to label them (Dec 4, 2026).
+export function unlabeledWorkouts(fitbit: BodySources["fitbit"], date: string) {
+  const from = addDays(date, -1);
+  return fitbit
+    .filter((workout) => !workout.sessionId && !workout.ignored && workout.type !== "WALKING" && workout.day >= from && workout.day <= date)
+    .map((workout) => ({ day: workout.day, started: workout.startedAt.slice(11), name: workout.name, minutes: workout.activeMinutes }));
+}
+
 // The memories the call reads (docs/memory.md): training and ailment
 // preferences and patterns, goals, and live situations (stress, mood, work).
 export function callMemories(memories: Memory[], date: string) {
@@ -374,6 +386,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
       listMemories(db, userName),
       theirPlan(db, userName, date)
     ]);
+    const unlabeled = unlabeledWorkouts(sources.fitbit, date);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
     let made: DailyCall | null = null;
     const server = "nutribot_call";
@@ -385,6 +398,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
         `<rule_based_pick>\n${JSON.stringify(fallback)}\n</rule_based_pick>`,
         `<week>\n${JSON.stringify(weekContext(state, guardrails, sources))}\n</week>`,
         planned.length ? `<their_plan>\n${JSON.stringify(planned)}\n</their_plan>` : "",
+        unlabeled.length ? `<unlabeled_workouts>\n${JSON.stringify(unlabeled)}\n</unlabeled_workouts>` : "",
         lastEntries.length
           ? `<journal>\n${lastEntries.map((entry) => `${entry.date} ${entry.kind}: ${entry.body}`).join("\n")}\n</journal>`
           : "",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkCall, guardrailsOf, rulesCall, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
+import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
 import type { BodyState } from "@/lib/body-state/types";
 import type { WorkoutSession } from "@/lib/workouts";
 
@@ -74,4 +74,22 @@ test("the rules' call comes from Training's suggestion", () => {
   assert.equal(call.source, "rules");
   assert.equal(call.kind, "strength");
   assert.equal(call.dayType, "Pull day");
+});
+
+test("unlabeled workouts: yesterday and today, not logged, ignored or walks", () => {
+  const workout = (id: string, day: string, extra: Partial<{ sessionId: string; ignored: boolean; type: string }> = {}) => ({
+    id, day, startedAt: `${day}T18:05`, endedAt: `${day}T19:00`, type: extra.type ?? "WEIGHTLIFTING", name: "Weights",
+    activeMinutes: 55, avgHr: 120, calories: 400, sessionId: extra.sessionId ?? null, ignored: extra.ignored ?? false, mergedIds: []
+  });
+  const found = unlabeledWorkouts(
+    [
+      workout("a", "2026-11-11"),
+      workout("b", "2026-11-11", { sessionId: "s1" }),
+      workout("c", "2026-11-12", { ignored: true }),
+      workout("d", "2026-11-12", { type: "WALKING" }),
+      workout("e", "2026-11-10")
+    ],
+    TODAY
+  );
+  assert.deepEqual(found, [{ day: "2026-11-11", started: "18:05", name: "Weights", minutes: 55 }]);
 });
