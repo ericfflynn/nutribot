@@ -8,7 +8,7 @@ The chat works as a logging tool, and it reads like one (the owner, December 4, 
 
 - **The prompt is a data-entry manual.** About 6,800 words, roughly 90% logging rules (caffeine values, muscle names, draft ids). Who the owner is and how to talk with them get a few sentences. The size is normal for a tool-heavy assistant (Cursor's is about 10k tokens, Claude.ai's 16-24k); what's in it is the problem.
 - **It doesn't know the owner.** Twelve one-line memories, no goals with their why, no picture of their life.
-- **Every turn starts cold.** Each message is a fresh run (`persistSession: false`) with the last 10 messages pasted in as plain text. It forgets its own tool results between turns, and the thread resets every day.
+- **Every turn starts cold.** Each message is a fresh run (`persistSession: false`: the SDK keeps no session, and on Vercel a session file wouldn't survive between requests anyway). Only each reply's text and drafts are saved, and the last 10 messages are pasted in as one block of plain text. Within a message Claude sees everything its tools return; by the next message that's gone. Ask "how did I sleep?" and it reads the full night; ask "why?" and it has only its own three-sentence summary, so it looks again or answers shallowly. The thread also resets every day.
 - **Low effort.** The chat runs at the lowest effort setting, which suits drafting a meal, not a conversation.
 - **The morning brief sees one day.** It gets today's body state in detail, two journal entries and training memories; no trend, no chat, no life.
 
@@ -56,7 +56,10 @@ The domain rules move out of the prompt into instructions loaded when the chat i
 
 ## Phase 3: Real conversations
 
-- **The chat remembers its own work** within a conversation: real turns with tool results, not a flattened transcript.
+- **The chat remembers its own work** within a conversation: each reply's tool calls and results are saved with it in Postgres and replayed as real turns, not a flattened transcript. Replay is bounded (the owner, December 4, 2026: not every thread ever):
+  - the last few exchanges (about 3) with their full tool results;
+  - earlier today as text, each tool result cut to a line ("read sleep for Dec 3");
+  - nothing before today; the profile and the continuity choice below carry what lasts.
 - **Effort by message:** higher for conversation, low for plain logging.
 - **Across days:** undecided (below).
 
