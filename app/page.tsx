@@ -757,7 +757,7 @@ export default async function Home({ searchParams }: PageProps) {
       ) : null}
 
       {isToday && checkinReady && !answered ? (
-        <TodayCheckin key={checkinKind} date={date} kind={checkinKind} kicker={checkin.kicker} headline={"headline" in checkin ? checkin.headline : null} text={checkin.text} ask={"ask" in checkin ? checkin.ask : null} call={checkin.call} replies={checkin.replies} allowMore={!evening} />
+        <TodayCheckin key={checkinKind} date={date} kind={checkinKind} kicker={checkin.kicker} headline={"headline" in checkin ? checkin.headline : null} recap={evening ? null : (dailyCall?.recap ?? null)} text={checkin.text} ask={"ask" in checkin ? checkin.ask : null} call={checkin.call} replies={checkin.replies} allowMore={!evening} />
       ) : null}
       {/* The morning card shows once the call is made; this asks for it and refreshes. */}
       {isToday && !evening && !checkinReady && !answered && isHealthOwner ? <CallWatcher /> : null}

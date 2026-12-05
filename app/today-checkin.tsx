@@ -27,6 +27,7 @@ export function TodayCheckin({
   kind,
   kicker,
   headline = null,
+  recap = null,
   text,
   ask = null,
   call,
@@ -38,6 +39,8 @@ export function TodayCheckin({
   kicker: string; // "Morning check-in"
   // Claude's call: its headline above the note, and its question below.
   headline?: string | null;
+  // Monday's recap of last week, above the day's call.
+  recap?: string | null;
   text: string;
   ask?: string | null;
   call: string | null;
@@ -145,6 +148,12 @@ export function TodayCheckin({
             </svg>
           </button>
         </div>
+        {recap ? (
+          <div className="checkin-recap">
+            <span>Last week</span>
+            <p>{recap}</p>
+          </div>
+        ) : null}
         {headline ? <strong className="checkin-headline">{headline}</strong> : null}
         <p>
           {text}

@@ -2,6 +2,18 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-12-05
+
+### Training limits are only illness and a bad injury; the rest is advice
+- **Decided:** the call's hard limits come only from illness and a bad (3) injury. Readiness, soreness and the training rules ("At most 2 hard days in a row", after-heavy-day caps, no back after forearms, one hard day a muscle a week) are advice: the morning call follows it by default and may go past it with a reason, and when the owner asks for something it advises against, the chat revises the call and says what the advice was, without refusing ([body-state.md](body-state.md#the-call)).
+- **Why:** on Nov 18 the hard-streak cap gave medium pull over legs untouched for six days on a green day, and on Nov 29 the call wouldn't allow light side delts and triceps the owner wanted (feedback 91ccfff7, 517e5c0e). The owner leads their own training.
+- **Instead of:** guardrails that can't be lifted; owner-editable rules.
+
+### A recap of last week in Monday's brief
+- **Decided:** on Mondays the morning call writes a 3-4 sentence recap of the week that just ended from its totals, shown above the day's call on the morning card and in the chat (feedback 8db4a3cc).
+- **Why:** the owner wants the week summed up at its start, with one thing to carry forward.
+- **Instead of:** a separate weekly screen or a push.
+
 ## 2026-12-04
 
 ### Chats carry across days as summaries; every turn at medium effort

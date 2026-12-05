@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, unloggedHabits, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
+import { isRecapDay, recapRange } from "@/lib/body-state/recap";
 import type { BodyState } from "@/lib/body-state/types";
 import type { WorkoutSession } from "@/lib/workouts";
 
@@ -25,34 +26,42 @@ function state(overrides: { phase?: string; severity?: number; readiness?: "norm
 }
 
 const capOf = (guardrails: Guardrails, muscle: string) => guardrails.muscles.find((item) => item.muscle === muscle)?.max;
+const adviceOf = (guardrails: Guardrails, muscle: string) => guardrails.muscles.find((item) => item.muscle === muscle)?.advised;
 
-test("guardrails: sick is rest, easy caps at medium, sore muscles are out", () => {
+test("guardrails: sick is a limit; readiness and soreness are advice", () => {
   const sick = guardrailsOf(state({ phase: "sick", severity: 2 }), { sessions: [] });
   assert.equal(sick.rest, true);
   assert.deepEqual(sick.allowedKinds, ["rest", "walk"]);
   const easy = guardrailsOf(state({ readiness: "easy", out: { Chest: "sore" } }), { sessions: [] });
-  assert.equal(easy.maxIntensity, "medium");
-  assert.equal(capOf(easy, "Lats"), "medium");
-  assert.equal(capOf(easy, "Chest"), null);
+  assert.equal(easy.maxIntensity, "hard");
+  assert.equal(easy.advisedIntensity, "medium");
+  assert.equal(capOf(easy, "Lats"), "hard");
+  assert.equal(adviceOf(easy, "Lats"), "medium");
+  assert.equal(capOf(easy, "Chest"), "hard");
+  assert.equal(adviceOf(easy, "Chest"), null);
   const rest = guardrailsOf(state({ readiness: "rest" }), { sessions: [] });
-  assert.deepEqual(rest.allowedKinds, ["rest", "walk", "mobility"]);
+  assert.equal(rest.rest, false);
+  assert.deepEqual(rest.allowedKinds, ["rest", "walk", "mobility", "cardio", "strength"]);
+  assert.match(rest.advice!.join(" "), /Readiness says rest/);
 });
 
-test("guardrails: a muscle hit hard this week is medium at most", () => {
+test("guardrails: a muscle hit hard this week is advised medium, not capped", () => {
   const hard = { id: "a", date: "2026-11-10", name: "Pull", workoutType: "strength", muscleGroups: ["Lats"], muscleIntensity: {}, rpe: 8 } as unknown as WorkoutSession;
   const guardrails = guardrailsOf(state(), { sessions: [hard] });
-  assert.equal(capOf(guardrails, "Lats"), "medium");
-  assert.equal(capOf(guardrails, "Quads"), "hard");
+  assert.equal(capOf(guardrails, "Lats"), "hard");
+  assert.equal(adviceOf(guardrails, "Lats"), "medium");
+  assert.equal(adviceOf(guardrails, "Quads"), undefined);
 });
 
-test("checkCall: kind, out muscles and caps are enforced", () => {
+test("checkCall: illness limits are enforced, advice isn't", () => {
   const guardrails = guardrailsOf(state({ readiness: "easy", out: { Chest: "sore" } }), { sessions: [] });
   const week = guardrails.weekLeft!.map((day) => ({ day, plan: "Rest" }));
   const strength = (work: { muscle: string; intensity: string }[]) => ({ kind: "strength", work, accessory: [], week }) as never;
-  assert.equal(checkCall(strength([{ muscle: "Lats", intensity: "medium" }]), guardrails), null);
-  assert.match(checkCall(strength([{ muscle: "Lats", intensity: "hard" }]), guardrails)!, /medium at most/);
-  assert.match(checkCall(strength([{ muscle: "Chest", intensity: "light" }]), guardrails)!, /out today \(sore\)/);
+  assert.equal(checkCall(strength([{ muscle: "Lats", intensity: "hard" }]), guardrails), null);
+  assert.equal(checkCall(strength([{ muscle: "Chest", intensity: "light" }]), guardrails), null);
   assert.match(checkCall(strength([]), guardrails)!, /needs muscles/);
+  const mild = guardrailsOf(state({ phase: "sick", severity: 1 }), { sessions: [] });
+  assert.match(checkCall(strength([{ muscle: "Lats", intensity: "medium" }]), mild)!, /light at most/);
   const rest = guardrailsOf(state({ phase: "sick", severity: 2 }), { sessions: [] });
   assert.match(checkCall({ kind: "strength", work: [{ muscle: "Lats", intensity: "light" }], accessory: [] } as never, rest)!, /isn't allowed/);
   assert.equal(checkCall({ kind: "walk", work: [], accessory: [], week }, rest), null);
@@ -98,4 +107,11 @@ test("unlogged habits: tracked yesterday with nothing logged", () => {
   const item = (habit: string, outcome: "unknown" | "met" | "used" | "miss-1") => ({ habit, outcome, level: 0, lateMinutes: null });
   const state = { lifestyle: { habits: { yesterday: [item("Drinks", "unknown"), item("Reading", "met"), item("Nicotine", "unknown"), item("Steps", "miss-1")] } } };
   assert.deepEqual(unloggedHabits(state as never), ["Drinks", "Nicotine"]);
+});
+
+test("recap: Mondays, covering the calendar week through yesterday", () => {
+  assert.equal(isRecapDay("2026-12-07"), true);
+  assert.equal(isRecapDay("2026-12-05"), false);
+  assert.deepEqual(recapRange("2026-12-07"), { from: "2026-11-30", to: "2026-12-06" });
+  assert.deepEqual(recapRange("2026-12-05"), { from: "2026-11-30", to: "2026-12-04" });
 });

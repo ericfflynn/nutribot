@@ -13,11 +13,12 @@ import { getProfile } from "../profile";
 import { describeProfile } from "../profile-core";
 import { describeRecentConversations, summarizeConversations } from "../chat-summaries";
 import { describeLastDays } from "./last-days";
-import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, muscleCapsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
+import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, muscleCapReasonsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
 import { callOf, morningBrief } from "./brief";
 import { buildBodyState } from "./build";
 import { limitsLine, musclesLine, severityLabel } from "../ailments-core";
 import { loadBodySources } from "./load";
+import { describeLastWeek, isRecapDay } from "./recap";
 import { saveBodyState } from "./store";
 import type { BodySources, BodyState } from "./types";
 
@@ -36,13 +37,21 @@ export type PlannedDay = {
   theirs?: boolean;
 };
 
+// Since December 5, 2026 only illness and a bad (3) injury are limits; the
+// rest (readiness, soreness, the training rules) is advice the call weighs
+// and may go past with a reason, and the owner can override in chat.
 export type Guardrails = {
   rest: boolean; // no training today: rest, a walk or easy mobility
   maxIntensity: Intensity;
   allowedKinds: CallKind[];
-  // Each muscle's most today; null is out.
-  muscles: { muscle: TrackedMuscle; max: Intensity | null; because: string | null }[];
+  // Each muscle's most today; null is out. `advised` is the app's caution
+  // (null: better skipped), with why.
+  muscles: { muscle: TrackedMuscle; max: Intensity | null; because: string | null; advised?: Intensity | null; advisedBecause?: string | null }[];
   because: string[]; // what set the limits, in words
+  // What the app advises beyond the limits, in words (added Dec 5, 2026):
+  // readiness, and the most it suggests overall.
+  advice?: string[];
+  advisedIntensity?: Intensity;
   // Open injuries and pain below bad, for Claude to weigh (added Nov 10,
   // 2026): the muscles each affects, and the words a reason must use to
   // work them past light.
@@ -82,18 +91,25 @@ export type DailyCall = {
   // like today: a headline, the muscles and how hard, and why. Calls from
   // the first evening carry only `plan`, a line of text.
   week?: PlannedDay[];
+  // Monday's recap of the week that just ended, a few lines above the brief
+  // (added Dec 5, 2026). Chat revisions keep it.
+  recap?: string | null;
 };
 
 const RANK: Record<Intensity, number> = { light: 0, medium: 1, hard: 2 };
 const lower = (a: Intensity, b: Intensity) => (RANK[a] <= RANK[b] ? a : b);
 
-// The hard edges of the day. Rules only take things away; the strictest wins.
+// The hard edges of the day, and the advice inside them. Limits only take
+// things away; the strictest wins. Only illness and a bad (3) injury limit;
+// readiness, soreness and the training rules advise (Dec 5, 2026).
 export function guardrailsOf(state: BodyState, sources: Pick<BodySources, "sessions">): Guardrails {
   const { illness, training } = state.physical;
   const readiness = training.readiness;
   const because: string[] = [];
+  const advice: string[] = [];
   let rest = false;
   let max: Intensity = "hard";
+  let advised: Intensity = "hard";
   let kinds: CallKind[] = [...CALL_KINDS];
   const severity = illness.phase === "sick" ? (illness.told?.severity ?? 2) : 0;
   if (severity >= 2) {
@@ -109,13 +125,11 @@ export function guardrailsOf(state: BodyState, sources: Pick<BodySources, "sessi
     because.push(illness.phase === "recovering" ? "Easing back after being sick: nothing hard." : "Early signs of getting sick: nothing hard.");
   }
   if (readiness?.level === "rest") {
-    rest = true;
-    max = "light";
-    kinds = kinds.filter((kind) => kind === "rest" || kind === "walk" || kind === "mobility");
-    because.push(`Readiness says rest: ${readiness.reasons.join(", ")}.`);
+    advised = "light";
+    advice.push(`Readiness says rest (a walk or mobility): ${readiness.reasons.join(", ")}.`);
   } else if (readiness?.level === "easy") {
-    max = lower(max, "medium");
-    because.push(`Readiness says easy: ${readiness.reasons.join(", ")}.`);
+    advised = "medium";
+    advice.push(`Readiness says easy, nothing hard: ${readiness.reasons.join(", ")}.`);
   }
   // Open injuries and pain (docs/ailments.md). Only a bad (3) one sets hard
   // limits: its region out, nothing hard. The rest Claude weighs: they're
@@ -139,15 +153,30 @@ export function guardrailsOf(state: BodyState, sources: Pick<BodySources, "sessi
   // Next up's rules skip the muscles an ailment affects; here that's Claude's call.
   const weighed = new Set(open.map((item) => item.name.toLowerCase()));
   if (rest) kinds = kinds.filter((kind) => kind !== "strength" && kind !== "cardio");
-  const caps = muscleCapsOn(sources.sessions, state.meta.date);
+  const caps = muscleCapReasonsOn(sources.sessions, state.meta.date);
   const outBy = new Map(training.muscles.map((item) => [item.muscle, item.out]));
   const muscles = TRACKED_MUSCLES.map((muscle) => {
     if (resting.has(muscle)) return { muscle, max: null, because: resting.get(muscle)! };
+    const limit = { muscle, max, because: null };
     const out = outBy.get(muscle) ?? null;
-    if (out && !weighed.has(out)) return { muscle, max: null, because: out };
-    return { muscle, max: lower(max, caps.get(muscle) ?? "hard"), because: null };
+    if (out && !weighed.has(out)) return { ...limit, advised: null, advisedBecause: out };
+    const cap = caps.get(muscle) ?? { max: "hard" as Intensity, because: null };
+    const most = lower(lower(advised, cap.max), max);
+    if (most === max) return limit;
+    const why = RANK[cap.max] < RANK[advised] ? cap.because : readiness?.level !== "normal" ? `readiness says ${readiness?.level}` : cap.because;
+    return { ...limit, advised: most, advisedBecause: why };
   });
-  return { rest, maxIntensity: max, allowedKinds: kinds, muscles, ailments, because, weekLeft: weekDaysLeft(state.meta.date) };
+  return {
+    rest,
+    maxIntensity: max,
+    allowedKinds: kinds,
+    muscles,
+    ailments,
+    because,
+    advice,
+    advisedIntensity: lower(advised, max),
+    weekLeft: weekDaysLeft(state.meta.date)
+  };
 }
 
 // The call the rules make: Training's suggestion with illness and readiness.
@@ -249,14 +278,15 @@ export const callShape = {
 export const CALL_STYLE = `Be their coach: warm and supportive, and direct. Say what to do and why in plain words, citing their numbers ("recovery's 23 after the wine and three hard days"). Kind, never preachy or alarmed; on a rough stretch, encourage. No hedging, no exclamation marks, no lists in the note. Times in 12-hour form ("10 pm"). Temperatures in Fahrenheit (a °C difference times 1.8).`;
 
 function callPrompt(today: string) {
-  return `You make the owner's training call for today, ${today}, in NutriBot, their private health app. The app has already worked out the facts (the body state) and the limits for today (guardrails). Inside the limits the decision is yours: rest or train, what kind, which day type and muscles, and how hard. The rule-based pick is a sensible default, not an order: change it when their journal, profile or data say something it can't see (journaled knee pain, a big week at work, a goal), and say why in reasons.
+  return `You make the owner's training call for today, ${today}, in NutriBot, their private health app. The app has already worked out the facts (the body state), the limits for today and its advice (guardrails). Inside the limits the decision is yours: rest or train, what kind, which day type and muscles, and how hard. The rule-based pick is a sensible default, not an order: change it when their journal, profile or data say something it can't see (journaled knee pain, a big week at work, a goal), and say why in reasons.
 
 How to decide:
 - Their body first: illness, readiness and recovery, sleep, what's sore. Then what's due (training.due, days since each day type) and the week's split against its targets. Then their life and goals from <profile> and the journal. <last_7_days> is how the week flowed, a line a day (sleep, recovery, strain, training, food, habits, mood, the call you made): read today against it (a third short night, a run of hard days, the call they didn't follow). <recent_conversations> is your notes on the last week's chats.
 - A rest or easy day is a good call when the body needs it; say what kind of movement still helps (a walk, mobility).
-- Strength muscles take an intensity each, never above their guardrail.
+- Limits and advice are different. The limits (allowedKinds, maxIntensity, each muscle's max, out muscles) come only from illness and a bad injury, and submit_call enforces them. Everything else is advice (guardrails.advice, advisedIntensity, each muscle's advised and advisedBecause): readiness, soreness, a muscle hit hard already this week, and the training rules ("At most 2 hard days in a row", easy on the shoulder after a heavy upper-body day, no back after forearms). Follow the advice by default. Go past it when the whole picture says so (green recovery and legs untouched for six days beats a third hard day in a row; they asked for it), and then name the advice you're going past and why in reasons ("third hard day, but you're green and legs are fresh").
+- Strength muscles take an intensity each, never above their max.
 - Heart-rate zone goals (training.zones: this week's workout minutes per zone against the weekly goal, the usual week, the pace): plan cardio toward them. When moderate, vigorous or peak is behind pace and the body allows it, a cardio day or a cardio finisher fits: a steady run or ride for moderate, intervals (4 × 4 minutes hard) for vigorous and peak. Say which zone it's for in the note. Lifting earns little of it. Don't chase minutes on a rest or easy day.
-- Their plan comes first. They lead their own training; you suggest only where they haven't planned. <their_plan>, when present, holds the days they planned themselves (said in chat): its entry for today is today's call, and every later day goes into week as they planned it, with theirs true. Change one of their days only when their body, an ailment or the guardrails say so (sore, sick, red), and then say why in a sentence and change as little as you can. Don't rebuild their week or swap their days around to fit points.
+- Their plan comes first. They lead their own training; you suggest only where they haven't planned. <their_plan>, when present, holds the days they planned themselves (said in chat): its entry for today is today's call, and every later day goes into week as they planned it, with theirs true. Change one of their days only when their body, an ailment or the limits say so (sick, a bad injury, or sore or red enough that you'd advise against it), and then say why in a sentence and change as little as you can. Don't rebuild their week or swap their days around to fit points.
 - Plan like they would: spacing and soreness first, points second. Don't hit a muscle or region again within 2-3 days of working it, or while it's sore: shoulders sore from chest or back means no side delts. A muscle needs its recovery before it's trained again (light ${INTENSITY_RULES.light.recoveryDays} day, medium ${INTENSITY_RULES.medium.recoveryDays}, hard ${INTENSITY_RULES.hard.recoveryDays}; readyIn says when each is ready); that's the least, not the target.
 - Weekly points are a rough guide, not the goal: ${WEEKLY_TARGET_POINTS} points per muscle by Sunday (training.muscles[].points7 is this calendar week so far; light earns ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points}). <week> lists the days left after today and the muscles still short. For the days they haven't planned, a short muscle that's rested and not sore is a good pick, and one short both weeks (lastWeek under ${WEEKLY_TARGET_POINTS}) comes first. Leave a muscle short rather than train it too soon, stack it into a crowded session or add a second session for it. Fill week with each day left (headline, muscles with intensities, finisher, a sentence on why); it's a plan, not a promise, and tomorrow's call starts again from what happened and from their plan.
 - <profile> is who they are: their direction, goals with their why, what's going on now, and what works for them. Their training preferences there ("no pull day right after a heavy chest day") are their own rules: follow them in today and every planned day, unless their body or an ailment says otherwise, and then say why. When the profile shaped the call (a preference, a goal, a busy week), name it in reasons ("you don't like pull after heavy chest, so legs today").
@@ -272,6 +302,8 @@ The note is 2-4 sentences: what you see, what to do today, and one thing that he
 
 Call submit_call once with the call. If it comes back with an error, fix that and call it again.`;
 }
+
+const RECAP_PROMPT = `It's Monday, so recap the week that just ended in recap, from <last_week> (its totals) and <last_7_days> (a line a day). 3-4 short sentences in the call's voice, about the week as a whole, not today: how training went (sessions, which muscles reached ${WEEKLY_TARGET_POINTS} points and which stayed short), cardio against the zone goals, sleep and recovery across the week, food and water against goal, habits, the weight trend when there are weigh-ins, and anything from the journal that shaped the week. Pick what mattered most, lead with the biggest thing, and name one thing to carry into this week. Use their numbers. Don't repeat it in the note; the note is today, as always.`;
 
 export type Submitted = z.infer<z.ZodObject<typeof callShape>>;
 
@@ -301,14 +333,22 @@ export function toCall(args: Submitted, source: DailyCall["source"], madeAt: str
 
 // The submit_call tool: checks a call against the guardrails and keeps the
 // last good one. Shared by the morning call and the chat's revisions.
-export function callTool(guardrails: Guardrails, madeAt: string, onCall: (call: DailyCall) => void | Promise<void>, extra: Record<string, z.ZodTypeAny> = {}) {
+export const recapShape = z
+  .string()
+  .min(40)
+  .max(700)
+  .nullable()
+  .describe("Only with <last_week>: the recap of the week that just ended, 3-4 short sentences. Null otherwise.");
+
+export function callTool(guardrails: Guardrails, madeAt: string, onCall: (call: DailyCall) => void | Promise<void>, options: { recap?: boolean } = {}) {
   return tool(
     "submit_call",
     "Submit today's call. It's checked against the guardrails; an error says what to fix.",
-    { ...callShape, ...extra },
+    { ...callShape, ...(options.recap ? { recap: recapShape } : {}) },
     async (args) => {
-      const call = toCall(args as Submitted, "claude", madeAt);
-      const problem = checkCall(call, guardrails);
+      const recap = options.recap ? ((args as { recap?: string | null }).recap?.trim() ?? "") : "";
+      const call = { ...toCall(args as Submitted, "claude", madeAt), ...(recap ? { recap } : {}) };
+      const problem = options.recap && !recap ? "It's Monday: write the recap of last week in recap." : checkCall(call, guardrails);
       if (problem) return { content: [{ type: "text" as const, text: problem }], isError: true };
       await onCall(call);
       return { content: [{ type: "text" as const, text: "Saved." }] };
@@ -334,7 +374,10 @@ export function weekContext(state: BodyState, guardrails: Guardrails, sources: P
         lastWeek: loadOf(sources.sessions, item.muscle, lastSunday).points,
         readyIn: item.readyIn,
         maxToday: capOf.get(item.muscle)?.max ?? null,
-        outBecause: capOf.get(item.muscle)?.because ?? null
+        outBecause: capOf.get(item.muscle)?.because ?? null,
+        ...(capOf.get(item.muscle)?.advised !== undefined
+          ? { advisedToday: capOf.get(item.muscle)?.advised ?? null, advisedBecause: capOf.get(item.muscle)?.advisedBecause ?? null }
+          : {})
       }))
   };
 }
@@ -377,17 +420,27 @@ export async function theirPlan(db: Pick<Pool, "query">, userName: string, date:
 }
 
 // Claude's call for a day, or the rules' when Claude fails or breaks a limit.
-export async function makeCall(db: Pool, userName: string, state: BodyState, sources: BodySources, guardrails: Guardrails): Promise<DailyCall> {
+// `recap` forces the Monday recap on another day (npm run call -- --recap).
+export async function makeCall(
+  db: Pool,
+  userName: string,
+  state: BodyState,
+  sources: BodySources,
+  guardrails: Guardrails,
+  options: { recap?: boolean } = {}
+): Promise<DailyCall> {
   const madeAt = localDateTime();
   const fallback = rulesCall(state, madeAt);
   const date = state.meta.date;
+  const recap = options.recap ?? isRecapDay(date);
   try {
-    const [journal, profile, planned, lastDays, conversations] = await Promise.all([
+    const [journal, profile, planned, lastDays, conversations, lastWeek] = await Promise.all([
       listJournalEntries(db, userName, addDays(date, -3), date),
       getProfile(db, userName),
       theirPlan(db, userName, date),
       describeLastDays(db, userName, state, sources.sessions),
-      describeRecentConversations(db, userName, date)
+      describeRecentConversations(db, userName, date),
+      recap ? describeLastWeek(db, userName, date, sources) : Promise.resolve("")
     ]);
     const unlabeled = unlabeledWorkouts(sources.fitbit, date);
     const unlogged = unloggedHabits(state);
@@ -395,7 +448,7 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
     let made: DailyCall | null = null;
     const server = "nutribot_call";
     await runClaude({
-      system: callPrompt(date),
+      system: callPrompt(date) + (recap ? `\n\n${RECAP_PROMPT}` : ""),
       prompt: [
         `<body_state>\n${JSON.stringify(state)}\n</body_state>`,
         `<guardrails>\n${JSON.stringify(guardrails)}\n</guardrails>`,
@@ -409,13 +462,14 @@ export async function makeCall(db: Pool, userName: string, state: BodyState, sou
           : "",
         describeProfile(profile, date),
         lastDays,
+        lastWeek,
         conversations
       ]
         .filter(Boolean)
         .join("\n\n"),
       server: {
         name: server,
-        config: createSdkMcpServer({ name: server, version: "1.0.0", tools: [callTool(guardrails, madeAt, (call) => void (made = call))] }),
+        config: createSdkMcpServer({ name: server, version: "1.0.0", tools: [callTool(guardrails, madeAt, (call) => void (made = call), { recap })] }),
         tools: ["submit_call"]
       },
       effort: "medium",
@@ -533,9 +587,9 @@ export async function ensureDailyCall(db: Pool, userName: string) {
   }
 }
 
-// The brief as the chat's first message of the day.
+// The brief as the chat's first message of the day, Monday's recap first.
 export function briefMessage(call: DailyCall) {
-  return [`**${call.headline}**`, call.note, call.ask].filter(Boolean).join("\n\n");
+  return [call.recap ? `**Last week.** ${call.recap}` : null, `**${call.headline}**`, call.note, call.ask].filter(Boolean).join("\n\n");
 }
 
 // "Hard: Lats, Upper Back · Medium: Biceps"

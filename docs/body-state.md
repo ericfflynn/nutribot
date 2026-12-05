@@ -430,6 +430,10 @@ Rules only take things away. The strictest wins.
 
 Built November 6, 2026 as `guardrailsOf` in `lib/body-state/call.ts`, with two changes from the table: recovery goes through readiness (`physical.training.readiness`: easy caps everything at medium, rest allows only rest, a walk or mobility), not red alone; and each muscle gets its own cap (`muscles[].max`, null when out) from soreness, the not_after rules, one hard day a week and the after_hard and hard_streak rules (`muscleCapsOn` in `lib/workouts.ts`).
 
+**Limits and advice (December 5, 2026, [decisions.md](decisions.md)):** only illness and a bad (3) injury are limits now, enforced by `checkCall`. Readiness, soreness, the not_after rules, one hard day a week and the after_hard and hard_streak rules became advice: `guardrails.advice` (readiness, in words), `advisedIntensity`, and each muscle's `advised` (null: better skipped) and `advisedBecause` (`muscleCapReasonsOn`). The morning call follows the advice by default and may go past it, naming what it went past and why in reasons; the chat revises the call to what the owner asks for, saying what the advice was, instead of refusing. The rules call (`suggestNext`) still follows all of it.
+
+**Monday recap (December 5, 2026):** on Mondays the call also gets `<last_week>` (`lib/body-state/recap.ts`: the calendar week through yesterday, its workouts, each muscle's points, zone minutes against goal, weigh-ins and journal) and must fill `recap`, 3-4 sentences on the week, shown above the headline on Today's morning card and leading the brief's chat message; chat revisions keep it. `npm run call -- --recap` makes one on any day.
+
 ## The call
 
 What to do today: Claude's judgment inside the guardrails, as a structured object validated with Zod.

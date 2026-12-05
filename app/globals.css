@@ -4831,6 +4831,22 @@ details[open] .journal-preview {
   line-height: 1.3;
 }
 
+.checkin-recap {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.checkin-recap span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checkin-recap p {
+  margin: 2px 0 0;
+}
+
 .checkin-prompt .checkin-ask {
   font-weight: 600;
 }

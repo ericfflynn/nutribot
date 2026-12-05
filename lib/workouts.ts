@@ -553,6 +553,20 @@ export function muscleCapsOn(sessions: readonly TrainedSession[], date: string, 
   );
 }
 
+// The same, with why: the rule's label, or "hit hard already this week".
+// The morning call takes these as advice, not limits (Dec 5, 2026).
+export function muscleCapReasonsOn(sessions: readonly TrainedSession[], date: string, rules: readonly TrainingRule[] = DEFAULT_RULES) {
+  return new Map(
+    TRACKED_MUSCLES.map((muscle) => {
+      const cap = ruleCap(sessions, date, [muscle], rules);
+      const hardThisWeek = lastHitOf(sessions, muscle, date).hardThisWeek && RANK[cap.max] > RANK.medium;
+      const max: Intensity = hardThisWeek ? "medium" : cap.max;
+      const because = hardThisWeek ? "hit hard already this week" : cap.rule?.label ?? null;
+      return [muscle, { max, because }] as const;
+    })
+  );
+}
+
 // Muscles the not_after rules keep out on `date`, with the rule for each.
 function skippedOn(sessions: readonly TrainedSession[], date: string, rules: readonly TrainingRule[]) {
   const yesterday = intensitiesOn(sessions, shiftDate(date, -1));
