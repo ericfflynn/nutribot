@@ -1,0 +1,88 @@
+# Chat redesign: a chat that knows you (plan)
+
+Status: **plan** (December 4, 2026). Supersedes parts of [dreaming.md](dreaming.md) (see Decided). Builds on [memory.md](memory.md) and [brain.md](brain.md). Feedback 2b19f99a, 7572e3c9, a6c03a58.
+
+## Why
+
+The chat works as a logging tool, and it reads like one (the owner, December 4, 2026: "it really isn't conversational and it feels robotic with how it does CRUD").
+
+- **The prompt is a data-entry manual.** About 6,800 words, roughly 90% logging rules (caffeine values, muscle names, draft ids). Who the owner is and how to talk with them get a few sentences. The size is normal for a tool-heavy assistant (Cursor's is about 10k tokens, Claude.ai's 16-24k); what's in it is the problem.
+- **It doesn't know the owner.** Twelve one-line memories, no goals with their why, no picture of their life.
+- **Every turn starts cold.** Each message is a fresh run (`persistSession: false`) with the last 10 messages pasted in as plain text. It forgets its own tool results between turns, and the thread resets every day.
+- **Low effort.** The chat runs at the lowest effort setting, which suits drafting a meal, not a conversation.
+- **The morning brief sees one day.** It gets today's body state in detail, two journal entries and training memories; no trend, no chat, no life.
+
+## Principles
+
+- **The owner first, rules second.** The always-on context is mostly about the owner: who they are, where they're going, what's going on. Rules for logging load when they're needed.
+- **Right altitude** (Anthropic, Effective context engineering for AI agents): guidance and judgment, not if-then rules for every case.
+- **A small always-on core, the rest on demand** (the Letta/MemGPT model): the profile is core memory; the database and tools are the archive.
+- **What's inferred is proposed; the owner approves.** Nothing Claude works out about them enters the profile without their yes.
+- **Logging stays as good as it is.** Every change is checked against real phrasings before it ships.
+
+## Phase 1: The profile
+
+One document about the owner, in prose sections, always in context for the chat and the morning call.
+
+| Section | What | Changes |
+| --- | --- | --- |
+| Direction | What they want their life to be about | Rarely |
+| Goals | Each goal with its why, its horizon and the direction it serves | Monthly |
+| Now | What's going on: work, relationships, stress, each with a review date | Weekly |
+| People | Who's who | Occasionally |
+| What works | Patterns, preferences, how they like to be talked to | Growing |
+
+- **Length:** about 800-1,000 words in all, each section with its own cap, so it can't sprawl.
+- **Versions:** every change is kept with what changed and why; any version can be restored.
+- **Profile page:** read it, edit any section directly (the owner's words are theirs), see its history. Replaces the read-only "About you" planned in dreaming.md, on the Memories page.
+- **Seeded by an interview:** one longer conversation in which the chat asks about direction, goals, life and people, then drafts the profile for the owner to review.
+- **Today's memories:** facts, goals and situations fold into the profile's sections. Narrow preferences the call reads by area ("no pull after heavy chest") stay as area memories, so the guardrail-adjacent ones keep working.
+- **Changing it in chat:** when the owner says something that belongs in it, the chat proposes the edit (the section, before and after) and it applies when they accept. A direct instruction ("add that…", "my goal is now…") counts as accepting.
+
+Open: storage (one row per section with versions, likely `profile_sections` and `profile_versions`); how a proposal shows in chat (a card like other drafts, most likely).
+
+## Phase 2: The core prompt
+
+Rewrite the chat's system prompt around the profile, at about 2,000 words:
+
+1. **Who it is and how it talks** (~300): a coach who knows them, conversational and curious, with opinions; warm and direct.
+2. **The profile.**
+3. **How it works** (~300): read the data before answering, draft when they report something, talk when they're talking, propose profile changes.
+4. **The areas** (~200): one line each for meals, workouts, check-ins and journal, habits, ailments and illness, exercises, feedback, pointing to their rules.
+
+The domain rules move out of the prompt into instructions loaded when the chat is about to draft in that area: a `get_rules` tool, or the tool descriptions themselves, whichever tests better. The rules don't change, only when they're read.
+
+**Testing first.** Before rewriting, collect about 20 real phrasings (a meal, a workout, a vent, a question, a mixed report and question, a check-in answer, a correction) and keep them as a test set. Run each through `npm run brain` against the old prompt and the new one. Logging must be at least as accurate; conversation is judged by the owner.
+
+## Phase 3: Real conversations
+
+- **The chat remembers its own work** within a conversation: real turns with tool results, not a flattened transcript.
+- **Effort by message:** higher for conversation, low for plain logging.
+- **Across days:** undecided (below).
+
+## Phase 4: The morning brief
+
+- Reads the profile.
+- Gets `<last_7_days>`: one line a day with sleep, recovery, strain, workouts (what and how hard), calories and protein against goal, water, habits, mood, and that day's call.
+- Its note can draw on their life, not only training, within the same length.
+
+## Phase 5: Dreaming
+
+The nightly pass in [dreaming.md](dreaming.md), changed: instead of applying changes with Undo, it **proposes** profile edits and new or retired memories, each with its reason and evidence. Proposals wait for the owner (in the morning check-in or on the Profile page) and apply only when accepted. What's declined is shown to later nights so it isn't proposed again. Tidying that changes no meaning (merging exact duplicates) may still apply on its own; to settle when it's built.
+
+## Order
+
+1 → 2 → 3 → 4 → 5. Phase 1 comes first because everything reads the profile. Phase 4's seven-day view doesn't depend on the profile and could ship early.
+
+## Decided (December 4, 2026)
+
+- **The profile is prose sections**, versioned, not structured rows.
+- **Inferred changes are proposed and approved**, not applied with Undo. Replaces dreaming.md's "hands off" goal for anything that changes what the app believes about the owner.
+- **The profile is seeded by a chat interview.**
+- **No agent framework.** The Claude Agent SDK stays; the change is in context, memory and prompt.
+
+## Open questions
+
+- **Continuity across days.** A fresh thread each day that starts with a short summary of recent conversations (simpler, bounded), or one rolling thread with older turns summarized (feels more continuous, grows long). Decide in Phase 3.
+- **Where proposals show:** the morning check-in, the Profile page, or both.
+- **The profile's word caps per section,** tuned once the interview has filled it.

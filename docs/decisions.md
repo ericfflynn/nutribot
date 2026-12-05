@@ -2,6 +2,13 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-12-04
+
+### The chat is rebuilt around a profile of the owner
+- **Decided:** a profile in prose sections (direction, goals with their why, now, people, what works), about 800-1,000 words, versioned, always in context for the chat and the morning call. It's seeded by a chat interview. Anything Claude infers (in chat or dreaming) is proposed and applies only when the owner accepts. The chat's prompt is rewritten around the profile, with the logging rules loaded on demand. No agent framework. Plan: [chat-redesign-plan.md](chat-redesign-plan.md).
+- **Why:** the chat feels robotic and doesn't know the owner's life (December 4, 2026). Its ~6,800-word prompt is almost all logging rules, and memory is a dozen flat notes.
+- **Instead of:** dreaming applying changes on its own with Undo, and a 150-250-word "About you" rewritten nightly ([dreaming.md](dreaming.md), November 28, 2026); adding a framework such as LangGraph.
+
 ## 2026-12-02
 
 ### Split tags on each workout
