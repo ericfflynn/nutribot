@@ -56,7 +56,7 @@ The domain rules move out of the prompt into instructions loaded when the chat i
 
 ## Phase 3: Real conversations
 
-- **The chat remembers its own work** within a conversation: each reply's tool calls and results are saved with it in Postgres and replayed as real turns, not a flattened transcript. Replay is bounded (the owner, December 4, 2026: not every thread ever):
+- **The chat remembers its own work** within a conversation: each reply's tool calls and results (what it looked up) are saved on its `chat_messages` row (a `tool_log jsonb` column, collected in `runClaude` from the stream it already reads) and written into the next messages' history, the way drafts already are. Not the SDK's `SessionStore`/`resume` (alpha, replays whole sessions, more moving parts) and not hand-built native turns (`query()` takes only user messages). Replay is bounded (the owner, December 4, 2026: not every thread ever):
   - the last few exchanges (about 3) with their full tool results;
   - earlier today as text, each tool result cut to a line ("read sleep for Dec 3");
   - nothing before today; the profile and the continuity choice below carry what lasts.
@@ -83,6 +83,7 @@ The nightly pass in [dreaming.md](dreaming.md), changed: instead of applying cha
 - **Inferred changes are proposed and approved**, not applied with Undo. Replaces dreaming.md's "hands off" goal for anything that changes what the app believes about the owner.
 - **The profile is seeded by a chat interview.**
 - **No agent framework.** The Claude Agent SDK stays; the change is in context, memory and prompt.
+- **What the chat looked up is stored** with each reply and replayed for the last few exchanges, in our own column, not through SDK sessions: the least new machinery (the owner: no janky stuff or tech debt).
 
 ## Open questions
 
