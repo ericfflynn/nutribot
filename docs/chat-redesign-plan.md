@@ -39,7 +39,11 @@ One document about the owner, in prose sections, always in context for the chat 
 - **Today's memories:** facts, goals and situations fold into the profile's sections. Narrow preferences the call reads by area ("no pull after heavy chest") stay as area memories, so the guardrail-adjacent ones keep working.
 - **Changing it in chat:** when the owner says something that belongs in it, the chat proposes the edit (the section, before and after) and it applies when they accept. A direct instruction ("add that…", "my goal is now…") counts as accepting.
 
-Open: storage (one row per section with versions, likely `profile_sections` and `profile_versions`); how a proposal shows in chat (a card like other drafts, most likely).
+**Screens** (picked December 4, 2026, from the mockups at https://claude.ai/artifact/KLLh6H7eWLApwEAXQ3bunk):
+- **Profile page: sections at a glance** (option B). Interview progress on top ("4 of 5 sections done", Keep going in chat) until every section is filled; a note when a section is due for its check-in; one row per section with a one-line preview and a "Check-in due" tag; tap for the full text, Edit and history.
+- **Proposal card: what changes** (option A). The section's name, the sentences that go (struck through) and the ones that come in (+), then Save, Edit, Not now. A save can be undone. A new section from the interview is all + lines.
+
+**Storage:** `profile_sections` (one row per section: its text, when it was last changed and last checked) and `profile_versions` (every version with its reason and source: interview, chat, page, dream). Undo restores the previous version. Review rhythms live in code.
 
 ### The interview and keeping it current
 
