@@ -54,8 +54,9 @@ export function ProfileView({
               <span key={section} className={bySection.has(section) ? "on" : undefined} />
             ))}
           </div>
-          <button type="button" className="profile-button" onClick={() => openChat(filled.length ? "Let's keep going on my profile" : "Let's do my profile")}>
-            {filled.length ? "Keep going in chat" : "Start the interview"}
+          <span className="profile-progress-note">Tap a section to write it yourself, or let the chat ask you questions.</span>
+          <button type="button" className="profile-button" onClick={() => openChat(filled.length ? "Let's keep going on my profile" : "Let's do my profile", { send: true })}>
+            Interview me
           </button>
         </section>
       ) : null}
@@ -85,21 +86,19 @@ export function ProfileView({
               </svg>
             </>
           );
-          return entry ? (
+          return (
             <button key={section} type="button" className="profile-row" onClick={() => setOpen(section)}>
-              {row}
-            </button>
-          ) : (
-            <button key={section} type="button" className="profile-row" onClick={() => openChat(`Let's do the ${title} part of my profile`)}>
               {row}
             </button>
           );
         })}
       </section>
 
-      {open && bySection.get(open) ? (
+      {open ? (
         <SectionSheet
-          entry={bySection.get(open)!}
+          key={open}
+          section={open}
+          entry={bySection.get(open) ?? null}
           due={due.includes(open)}
           versions={versions.filter((version) => version.section === open)}
           onClose={() => setOpen(null)}
@@ -109,13 +108,31 @@ export function ProfileView({
   );
 }
 
-function SectionSheet({ entry, due, versions, onClose }: { entry: ProfileEntry; due: boolean; versions: ProfileVersion[]; onClose: () => void }) {
+// A section to read, edit or see the history of; an empty one opens straight
+// into writing it, with the interview as the other way in.
+function SectionSheet({
+  section,
+  entry,
+  due,
+  versions,
+  onClose
+}: {
+  section: ProfileSection;
+  entry: ProfileEntry | null;
+  due: boolean;
+  versions: ProfileVersion[];
+  onClose: () => void;
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<"read" | "edit" | "history">("read");
-  const [text, setText] = useState(entry.body);
+  const [mode, setMode] = useState<"read" | "edit" | "history">(entry ? "read" : "edit");
+  const [text, setText] = useState(entry?.body ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const info = SECTION_INFO[entry.section];
+  const info = SECTION_INFO[section];
+  const interview = () => {
+    onClose();
+    openChat(`Let's do the ${info.title} part of my profile`, { send: true });
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -140,21 +157,28 @@ function SectionSheet({ entry, due, versions, onClose }: { entry: ProfileEntry; 
         {mode === "edit" ? (
           <div className="memory-editor">
             <div className="memory-sheet-top">
-              <button type="button" className="text-button" onClick={() => setMode("read")} disabled={busy}>
+              <button type="button" className="text-button" onClick={() => (entry ? setMode("read") : onClose())} disabled={busy}>
                 Cancel
               </button>
               <span>{info.title}</span>
               <button
                 type="button"
                 className="text-button strong"
-                disabled={busy || text.trim() === entry.body}
-                onClick={() => run(() => saveProfileAction({ section: entry.section, body: text }))}
+                disabled={busy || !text.trim() || text.trim() === entry?.body}
+                onClick={() => run(() => saveProfileAction({ section, body: text }))}
               >
                 {busy ? "Saving…" : "Save"}
               </button>
             </div>
+            <p className="memory-sheet-meta">{info.hint} Write it to yourself (&ldquo;You want&hellip;&rdquo;) or however feels natural.</p>
             <ProfileTextarea value={text} label={info.title} onChange={setText} />
             <p className="memory-sheet-meta">At most {info.maxWords} words.</p>
+            {error ? <p className="workout-editor-error">{error}</p> : null}
+            {entry ? null : (
+              <button type="button" className="profile-interview-link" onClick={interview} disabled={busy}>
+                Or let the chat ask you questions
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -164,11 +188,11 @@ function SectionSheet({ entry, due, versions, onClose }: { entry: ProfileEntry; 
                 Done
               </button>
             </div>
-            {mode === "read" ? (
+            {mode === "read" && entry ? (
               <>
                 <p className="memory-sheet-text profile-sheet-text">{entry.body}</p>
                 <p className="memory-sheet-meta">
-                  {due ? "Check-in due · " : ""}Last checked {shortDate(entry.checkedAt)} · {rhythm(entry.section)}
+                  {due ? "Check-in due · " : ""}Last checked {shortDate(entry.checkedAt)} · {rhythm(section)}
                 </p>
               </>
             ) : (

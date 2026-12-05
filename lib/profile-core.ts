@@ -5,12 +5,13 @@
 export const PROFILE_SECTIONS = ["direction", "goals", "now", "people", "what_works"] as const;
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 
-export const SECTION_INFO: Record<ProfileSection, { title: string; about: string; checkEveryDays: number | null; maxWords: number }> = {
-  direction: { title: "Direction", about: "what they want their life to be about", checkEveryDays: 90, maxWords: 150 },
-  goals: { title: "Goals", about: "each goal with its why, its horizon and the direction it serves", checkEveryDays: 30, maxWords: 250 },
-  now: { title: "Now", about: "what's going on: work, relationships, stress, health, plans", checkEveryDays: 7, maxWords: 200 },
-  people: { title: "People", about: "who's who in their life and what each is to them", checkEveryDays: 90, maxWords: 250 },
-  what_works: { title: "What works", about: "patterns, preferences and how they like to be talked to", checkEveryDays: null, maxWords: 250 }
+// about is for Claude; hint is what the Profile page asks the owner.
+export const SECTION_INFO: Record<ProfileSection, { title: string; about: string; hint: string; checkEveryDays: number | null; maxWords: number }> = {
+  direction: { title: "Direction", about: "what they want their life to be about", hint: "The bigger picture: the life you want and what matters most to you.", checkEveryDays: 90, maxWords: 150 },
+  goals: { title: "Goals", about: "each goal with its why, its horizon and the direction it serves", hint: "What you're working toward, why it matters, and by when.", checkEveryDays: 30, maxWords: 250 },
+  now: { title: "Now", about: "what's going on: work, relationships, stress, health, plans", hint: "What's going on lately: work, home, health, what's coming up.", checkEveryDays: 7, maxWords: 200 },
+  people: { title: "People", about: "who's who in their life and what each is to them", hint: "The people in your life and who they are to you.", checkEveryDays: 90, maxWords: 250 },
+  what_works: { title: "What works", about: "patterns, preferences and how they like to be talked to", hint: "How you like to be talked to, how you like to train, what helps and what throws you off.", checkEveryDays: null, maxWords: 250 }
 };
 
 export type ProfileEntry = { section: ProfileSection; body: string; updatedAt: string; checkedAt: string };

@@ -5995,3 +5995,21 @@ details[open] .journal-preview {
   line-height: 1.4;
   white-space: pre-wrap;
 }
+
+.profile-progress-note {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.profile-interview-link {
+  justify-self: start;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
