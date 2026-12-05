@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-04
 
+### Profile replaces memories and the Chat tab
+- **Decided:** the old memories are retired (all marked forgotten, not deleted) and the chat no longer saves or reads them; the profile is the one picture of the owner, for the chat and the morning call. Training preferences return through the profile's What works. The Profile tab takes the Chat tab's place; the chat is the floating button on every tab, and `/chat` stays for reminders. `/memories` redirects to Profile.
+- **Why:** the owner wanted to start fresh with the profile rather than fold a dozen flat notes into it (December 4, 2026), and wanted the profile one tap away.
+- **Instead of:** folding memories into the profile; a Memories page beside it; Chat as a tab.
+
 ### The chat is rebuilt around a profile of the owner
 - **Decided:** a profile in prose sections (direction, goals with their why, now, people, what works), about 800-1,000 words, versioned, always in context for the chat and the morning call. It's seeded by a chat interview. Anything Claude infers (in chat or dreaming) is proposed and applies only when the owner accepts. The chat's prompt is rewritten around the profile, with the logging rules loaded on demand. No agent framework. Plan: [chat-redesign-plan.md](chat-redesign-plan.md).
 - **Why:** the chat feels robotic and doesn't know the owner's life (December 4, 2026). Its ~6,800-word prompt is almost all logging rules, and memory is a dozen flat notes.

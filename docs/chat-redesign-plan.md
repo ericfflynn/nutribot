@@ -22,7 +22,7 @@ The chat works as a logging tool, and it reads like one (the owner, December 4, 
 
 ## Phase 1: The profile
 
-Progress (December 4, 2026): storage, the chat's tools and the interview guide, the proposal card, and the profile in every chat prompt are built. The Profile page followed the same day (`/profile`, opened from the chat's header in place of Memories; edit a section, see its history and put back an earlier version, which also covers undoing a save). The old Memories page stays linked at the bottom until the memories are folded in. Still to build: the profile in the morning call, and folding today's memories in.
+Progress (December 4, 2026): storage, the chat's tools and the interview guide, the proposal card, and the profile in every chat prompt are built. The Profile page followed the same day (`/profile`, opened from the chat's header in place of Memories; edit a section, see its history and put back an earlier version, which also covers undoing a save). Later that day the owner chose to start fresh: memories were retired (marked forgotten), the chat stopped saving and reading them, the morning call reads the profile instead, and Profile replaced the Chat tab. Still to do: the body state still has a slot for situations from memories, now always empty; it should read the profile's Now instead.
 
 One document about the owner, in prose sections, always in context for the chat and the morning call.
 
@@ -38,7 +38,7 @@ One document about the owner, in prose sections, always in context for the chat 
 - **Versions:** every change is kept with what changed and why; any version can be restored.
 - **Profile page:** read it, edit any section directly (the owner's words are theirs), see its history. Replaces the read-only "About you" planned in dreaming.md, on the Memories page.
 - **Seeded by an interview:** one longer conversation in which the chat asks about direction, goals, life and people, then drafts the profile for the owner to review.
-- **Today's memories:** facts, goals and situations fold into the profile's sections. Narrow preferences the call reads by area ("no pull after heavy chest") stay as area memories, so the guardrail-adjacent ones keep working.
+- **Today's memories:** retired (December 4, 2026); the profile starts fresh, and training preferences come back through What works.
 - **Changing it in chat:** when the owner says something that belongs in it, the chat proposes the edit (the section, before and after) and it applies when they accept. A direct instruction ("add that…", "my goal is now…") counts as accepting.
 
 **Screens** (picked December 4, 2026, from the mockups at https://claude.ai/artifact/KLLh6H7eWLApwEAXQ3bunk):

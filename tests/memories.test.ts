@@ -10,7 +10,6 @@ import {
   staleOn,
   type Memory
 } from "@/lib/memories-core";
-import { callMemories } from "@/lib/body-state/call";
 
 // Synthetic memories only.
 const memory = (id: string, content: string, extra: Partial<Memory> = {}): Memory => ({
@@ -101,9 +100,3 @@ test("memories: code checks areas, a situation's review day and where a target g
   assert.equal(checkMemory({ kind: "goal", areas: ["physical.fuel"], followUpOn: null, target: { metric: "weight_lb", target: 180 } }), null);
 });
 
-test("memories: the call reads training preferences, goals and situations, not food or facts", () => {
-  const block = callMemories([pref, food, tone, goal, rough, brother], "2026-11-24");
-  for (const id of ["p", "g", "s"]) assert.match(block, new RegExp(`\\[${id}\\]`));
-  for (const id of ["f", "t", "b"]) assert.doesNotMatch(block, new RegExp(`\\[${id}\\]`));
-  assert.equal(callMemories([food], "2026-11-24"), "");
-});

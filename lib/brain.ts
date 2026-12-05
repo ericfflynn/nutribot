@@ -12,7 +12,7 @@ import { BODY_PROMPT, BODY_TOOLS, bodyTools, recentBodyLines } from "./brain-bod
 import { FEEDBACK_PROMPT, FEEDBACK_TOOLS, feedbackTools, type FeedbackDraft } from "./feedback";
 import { EXERCISE_PROMPT, EXERCISE_TOOLS, exerciseTools, type ExerciseDraft, type ExerciseGoalDraft, type TopSetDraft } from "./exercises";
 import { AILMENT_PROMPT, AILMENT_TOOLS, ailmentTools, type AilmentDraft } from "./ailments";
-import { MEMORY_PROMPT, MEMORY_TOOLS, describeMemories, listMemories, memoryTools, recallFor, type MemoryNote } from "./memories";
+import type { MemoryNote } from "./memories";
 import type { IllnessDraft } from "./illness-days";
 import { runClaude } from "./claude-brain";
 import { addDays, isValidLocalDate, localDateTime } from "./dates";
@@ -22,7 +22,7 @@ import { runHealthSync } from "./health/sync";
 import { normalizeGeneratedMacroEstimate, type ParsedMacros } from "./macros";
 import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
-import { listHealthDays, listHealthWorkouts, listWeighIns } from "./health/queries";
+import { listHealthDays, listHealthWorkouts } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
@@ -170,7 +170,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...MEMORY_TOOLS, ...PROFILE_TOOLS];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -300,10 +300,9 @@ ${BODY_PROMPT}
 
 ${PROFILE_PROMPT}
 
-${MEMORY_PROMPT}
 
 ## Everything else
-- You've been with them for months: their meals, workouts, journal, habits and watch data are all here. <recent_days> is the last week as the app sees it and their recent journal in their words; start from it and from your memories, as someone who knows them. For anything further back or more detailed, read it with the tools before you answer; never say you don't know them or only have what was saved as memories.
+- You've been with them for months: their meals, workouts, journal, habits and watch data are all here. <recent_days> is the last week as the app sees it and their recent journal in their words; start from it and from <profile>, as someone who knows them. For anything further back or more detailed, read it with the tools before you answer; never say you don't know them.
 - In <history>, "(You looked up: …)" before one of your replies is what you read for it: the last few replies show the results, older ones only the calls. Build on it for follow-ups ("why?", "what about Tuesday?"); look again for anything it doesn't cover, or when it may have changed since (a sync, something they logged).
 - Answer general questions directly. You can see their saved meals, workouts, goals, water, journal, habits and watch data.
 - Write short sentences, with a blank line between topics. For a report with several numbers (a health breakdown, a meal's items), a short "- " list is fine, each item a sentence or two, optionally starting with a **bold** label ("- **Resting HR:** 71, usually 65."). The chat shows only paragraphs, "- " and "1. " lists and **bold**: no headings, tables, nested lists or other markdown.`;
@@ -342,10 +341,9 @@ function describeTurn(turn: Turn) {
   return `${looked ? `${looked}\n` : ""}You: ${turn.text}`;
 }
 
-function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], memories = "", aboutThem = "") {
+function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], aboutThem = "") {
   const parts: string[] = [];
   if (aboutThem) parts.push(aboutThem);
-  if (memories) parts.push(memories);
   if (history.length) {
     parts.push(
       `<history>\n${history.map(describeTurn).join("\n")}\n</history>`
@@ -392,15 +390,9 @@ export async function runBrain(message: string, context: BrainContext): Promise<
   const nowLocal = localDateTime(now);
   const today = nowLocal.slice(0, 10);
   const { db, userName } = context;
-  // Memories (docs/memory.md): the core starts the prompt; the rest ride on
-  // the tools for their area. A weight goal's progress needs the weigh-ins.
-  const memories = await listMemories(db, userName);
-  const weighIns = memories.some((memory) => memory.target?.metric === "weight_lb") ? await listWeighIns(userName, addDays(today, -60), today) : [];
-  const recall = recallFor(memories, today);
   const [recentDays, profile] = await Promise.all([describeRecentDays(db, userName, today), getProfile(db, userName)]);
   // The profile comes first: who they are, then how the last week went.
   const aboutThem = [describeProfile(profile, today), recentDays].filter(Boolean).join("\n\n");
-  const withMemories = <T extends object>(value: T, lines: string[]) => (lines.length ? { ...value, memories: lines } : value);
 
   // Drafts this reply produced, keyed by id so a revision replaces in place.
   const drafts = new Map<string, Draft>();
@@ -518,7 +510,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         edits,
         saved_id: null
       });
-      return text(withMemories({
+      return text({
         draft_id: target.id,
         date: day.date,
         eaten_at: eatenAt,
@@ -531,7 +523,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           caffeine_mg: estimate.caffeine_mg,
           added_sugar_g: estimate.added_sugar_g
         }
-      }, recall(["physical.fuel"], ["preference", "pattern"])));
+      });
     }
   );
 
@@ -628,7 +620,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         linked_by: linkedBy,
         saved_id: null
       });
-      return text(withMemories({
+      return text({
         draft_id: target.id,
         date,
         watch: args.untracked
@@ -637,7 +629,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
             ? `${match.status === "ambiguous" ? "best guess" : "matched"}: ${describeWorkout(match.match)}`
             : "no watch workout yet; it will link when the watch syncs",
         other_candidates: match.alternatives.length
-      }, recall(["physical.training", "physical.ailments"], ["preference", "pattern"])));
+      });
     }
   );
 
@@ -732,11 +724,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         rows.push({ day: s.date, line: `${s.date} ${describeSession(s)}${minutes} (${watch})` });
       }
       rows.sort((a, b) => b.day.localeCompare(a.day));
-      const training = recall(["physical.training", "physical.ailments"], ["preference", "pattern"]);
-      return text(
-        (rows.length ? rows.map((row) => row.line).join("\n") : "No workouts in that range.") +
-          (training.length ? `\n\nTraining memories (follow these preferences):\n${training.join("\n")}` : "")
-      );
+      return text(rows.length ? rows.map((row) => row.line).join("\n") : "No workouts in that range.");
     },
     { annotations: { readOnlyHint: true } }
   );
@@ -790,7 +778,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
       const caffeine = caffeineDay(entries, baseGoals);
       const sugar = sugarDay(entries, baseGoals);
       const row = (target: number, done: number) => ({ target, done: Math.round(done), left: Math.round(target - done) });
-      return text(withMemories({
+      return text({
         date: day.date,
         meals_saved: entries.length,
         calories: { ...row(goals.calories, eaten.calories), base_target: baseGoals.calories, from_workouts: workoutKcal },
@@ -801,14 +789,14 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         // Null when that day's meals predate caffeine and sugar tracking.
         caffeine_mg: { limit: caffeine.limitMg, done: caffeine.mg, last_at: caffeine.last, cutoff: caffeine.cutoff, after_cutoff: caffeine.late },
         added_sugar_g: { limit: sugar.limitG, done: sugar.g }
-      }, recall(["physical.fuel"], ["preference", "pattern"])));
+      });
     },
     { annotations: { readOnlyHint: true } }
   );
 
   const run = await runClaude({
     system: systemPrompt(today, nowLocal, context.viewDate),
-    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, describeMemories(memories, today, { weighIns }), aboutThem),
+    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, aboutThem),
     server: {
       name: SERVER,
       config: createSdkMcpServer({
@@ -822,13 +810,12 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           listMeals,
           getGoals,
           draftZoneGoals,
-          ...checkinTools({ db, userName, today, resolveDraftId, checkDate, recall, putDraft: (draft) => drafts.set(draft.id, draft) }),
+          ...checkinTools({ db, userName, today, resolveDraftId, checkDate, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...healthTools({ userName, today }),
-          ...bodyTools({ db, userName, today, recall }),
+          ...bodyTools({ db, userName, today }),
           ...feedbackTools({ db, userName, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...profileTools({ db, userName, today, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
-          ...memoryTools({ db, userName, dryRun: context.dryRun, putNote: (note) => drafts.set(note.id, note) }),
           ...ailmentTools({
             db,
             userName,

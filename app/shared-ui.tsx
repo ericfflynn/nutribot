@@ -96,10 +96,10 @@ function HabitsIcon() {
   );
 }
 
-function ChatIcon() {
+function ProfileIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+      <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
     </svg>
   );
 }
@@ -108,7 +108,7 @@ const TABS = [
   { key: "home", href: "/", label: "Today", icon: <TodayIcon /> },
   { key: "training", href: "/training", label: "Training", icon: <TrainingIcon /> },
   { key: "habits", href: "/habits", label: "Habits", icon: <HabitsIcon /> },
-  { key: "chat", href: "/chat", label: "Chat", icon: <ChatIcon /> }
+  { key: "profile", href: "/profile", label: "Profile", icon: <ProfileIcon /> }
 ] as const;
 
 export type TabKey = (typeof TABS)[number]["key"];
@@ -124,7 +124,9 @@ export function AppShell({
 }: {
   user: SessionUser;
   date: string;
-  active: TabKey | null; // null for a page off the tab bar (Memories)
+  // "chat" is the full-page chat (/chat, opened from reminders), off the tab
+  // bar since December 4, 2026; the floating button opens it everywhere else.
+  active: TabKey | "chat" | null;
   title: string;
   headerAction?: ReactNode;
   children: ReactNode;

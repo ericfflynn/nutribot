@@ -2,7 +2,6 @@ import { ProfileView } from "../profile-ui";
 import { AppShell, Login } from "../shared-ui";
 import { getSessionUser } from "@/lib/auth";
 import { todayLocalDate } from "@/lib/dates";
-import { isLive, listMemories } from "@/lib/memories";
 import { getProfile, listProfileVersions } from "@/lib/profile";
 import { dueSections } from "@/lib/profile-core";
 import { getPool } from "@/lib/supabase";
@@ -18,17 +17,14 @@ export default async function ProfilePage() {
   if (!user) return <Login />;
   const today = todayLocalDate();
   const db = getPool();
-  const [entries, versions, memories] = db
-    ? await Promise.all([getProfile(db, user.name), listProfileVersions(db, user.name), listMemories(db, user.name, ["active"])])
-    : [[], [], []];
+  const [entries, versions] = db ? await Promise.all([getProfile(db, user.name), listProfileVersions(db, user.name)]) : [[], []];
 
   return (
-    <AppShell user={user} date={today} active={null} title="Profile">
+    <AppShell user={user} date={today} active="profile" title="Profile">
       <ProfileView
         entries={entries}
         due={dueSections(entries, today)}
         versions={versions}
-        memoryCount={memories.filter((memory) => isLive(memory, today)).length}
       />
     </AppShell>
   );

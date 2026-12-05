@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { restoreProfileAction, saveProfileAction } from "./actions";
+import { openChat } from "./chat-sheet";
 import { PROFILE_SECTIONS, SECTION_INFO, type ProfileEntry, type ProfileSection } from "@/lib/profile-core";
 import type { ProfileVersion } from "@/lib/profile";
 
@@ -26,18 +26,15 @@ function rhythm(section: ProfileSection) {
   return every === null ? "grows as we learn" : every <= 7 ? "checked weekly" : every <= 31 ? "checked monthly" : "checked every few months";
 }
 
-const chatHref = (text: string) => `/chat?prompt=${encodeURIComponent(text)}`;
 
 export function ProfileView({
   entries,
   due,
-  versions,
-  memoryCount
+  versions
 }: {
   entries: ProfileEntry[];
   due: ProfileSection[];
   versions: ProfileVersion[];
-  memoryCount: number;
 }) {
   const [open, setOpen] = useState<ProfileSection | null>(null);
   const bySection = new Map(entries.map((entry) => [entry.section, entry]));
@@ -57,9 +54,9 @@ export function ProfileView({
               <span key={section} className={bySection.has(section) ? "on" : undefined} />
             ))}
           </div>
-          <Link className="profile-button" href={chatHref(filled.length ? "Let's keep going on my profile" : "Let's do my profile")}>
+          <button type="button" className="profile-button" onClick={() => openChat(filled.length ? "Let's keep going on my profile" : "Let's do my profile")}>
             {filled.length ? "Keep going in chat" : "Start the interview"}
-          </Link>
+          </button>
         </section>
       ) : null}
 
@@ -93,18 +90,12 @@ export function ProfileView({
               {row}
             </button>
           ) : (
-            <Link key={section} className="profile-row" href={chatHref(`Let's do the ${title} part of my profile`)}>
+            <button key={section} type="button" className="profile-row" onClick={() => openChat(`Let's do the ${title} part of my profile`)}>
               {row}
-            </Link>
+            </button>
           );
         })}
       </section>
-
-      {memoryCount ? (
-        <Link className="profile-memories" href="/memories">
-          Other things I remember ({memoryCount})
-        </Link>
-      ) : null}
 
       {open && bySection.get(open) ? (
         <SectionSheet
@@ -215,12 +206,19 @@ function SectionSheet({ entry, due, versions, onClose }: { entry: ProfileEntry; 
                 </svg>
                 {mode === "history" ? "Section" : "History"}
               </button>
-              <Link className="profile-sheet-chat" href={chatHref(`Let's talk about the ${info.title} part of my profile`)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  openChat(`Let's talk about the ${info.title} part of my profile`);
+                }}
+              >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M5 5h14v10H9l-4 4V5z" />
                 </svg>
                 Talk it through
-              </Link>
+              </button>
             </div>
           </>
         )}

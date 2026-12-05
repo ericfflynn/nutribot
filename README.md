@@ -324,7 +324,8 @@ app/
   training/page.tsx       Training: split tiles, zones and body map, last 7 days, workouts
   body-map.tsx            front and back muscle map shaded by soreness
   habits/page.tsx         Habits: habit grid, check-in, journal, reminders
-  chat/page.tsx           Chat tab
+  chat/page.tsx           Full-page chat (opened from reminders)
+  profile/page.tsx        Profile tab (profile-ui.tsx)
   chat-sheet.tsx          chat thread, draft cards, floating Chat button
   charts.tsx              hand-rolled SVG charts
   actions.ts              server actions: save drafts, edits, goals, water, soreness

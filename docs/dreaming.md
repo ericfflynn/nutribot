@@ -1,6 +1,6 @@
 # Dreaming and the Memory page (plan)
 
-Status: **plan** (November 28, 2026), **partly superseded** by [chat-redesign-plan.md](chat-redesign-plan.md) (December 4, 2026): inferred changes are proposed for the owner's approval rather than applied with Undo, and About you becomes the owner's profile. the Memory page is built (without Overnight and About you, which come with dreaming). Feedback a6c03a58. Builds on [memory.md](memory.md) (v2). To be built once exercises ([exercises.md](exercises.md)) have settled in real use.
+Status: **retired** (December 4, 2026): the profile replaced memories ([chat-redesign-plan.md](chat-redesign-plan.md)). Kept for history. **plan** (November 28, 2026), **partly superseded** by [chat-redesign-plan.md](chat-redesign-plan.md) (December 4, 2026): inferred changes are proposed for the owner's approval rather than applied with Undo, and About you becomes the owner's profile. the Memory page is built (without Overnight and About you, which come with dreaming). Feedback a6c03a58. Builds on [memory.md](memory.md) (v2). To be built once exercises ([exercises.md](exercises.md)) have settled in real use.
 
 ## Why
 

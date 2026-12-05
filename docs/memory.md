@@ -1,6 +1,6 @@
 # Memory (v2, draft)
 
-Status: **built** (November 24, 2026), on the owner's approval of this spec. Replaces the first version (November 6, 2026). Code: `lib/memories-core.ts` (kinds, areas, what's live, where each goes), `lib/memories.ts` (storage, prompt, tools).
+Status: **retired** (December 4, 2026): the profile replaced memories ([chat-redesign-plan.md](chat-redesign-plan.md)). Kept for history. **built** (November 24, 2026), on the owner's approval of this spec. Replaces the first version (November 6, 2026). Code: `lib/memories-core.ts` (kinds, areas, what's live, where each goes), `lib/memories.ts` (storage, prompt, tools).
 
 ## Why
 
