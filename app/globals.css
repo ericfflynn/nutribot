@@ -5989,3 +5989,209 @@ details[open] .journal-preview {
   font: inherit;
   font-size: 16px;
 }
+
+/* The Profile page (app/profile-ui.tsx): option B of the mockup. */
+.profile-page {
+  display: grid;
+  gap: 18px;
+}
+
+.profile-progress {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.profile-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-progress-head strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.profile-progress-head span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.profile-progress-bars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.profile-progress-bars span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.profile-progress-bars span.on {
+  background: var(--accent);
+}
+
+.profile-button {
+  justify-self: start;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.profile-due {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.profile-due strong {
+  font-weight: 600;
+}
+
+.profile-sections {
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 14px 14px 18px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.profile-row:first-child {
+  border-top: 0;
+}
+
+.profile-row:active {
+  background: var(--bg);
+}
+
+.profile-row-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profile-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-row-title strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.profile-tag {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profile-row-preview {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-memories {
+  justify-self: center;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.profile-sheet-text {
+  white-space: pre-wrap;
+}
+
+.memory-sheet-actions .profile-sheet-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.profile-history {
+  display: grid;
+  gap: 14px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.profile-history li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.profile-history li > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+.profile-history strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.profile-history span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.profile-history p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}

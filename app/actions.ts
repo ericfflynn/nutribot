@@ -30,7 +30,8 @@ import {
 import { deleteJournalEntry, listJournalTags, overwriteJournalEntry, saveJournalEntry, updateJournalEntry } from "@/lib/journal";
 import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
-import { saveProfileSection } from "@/lib/profile";
+import { getProfileVersion, saveProfileSection } from "@/lib/profile";
+import { PROFILE_SECTIONS, SECTION_INFO, wordCount } from "@/lib/profile-core";
 import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
@@ -296,6 +297,41 @@ export async function saveMemoryAction(id: string | null, input: unknown): Promi
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save it." };
   }
   revalidatePath("/memories");
+  return { ok: true };
+}
+
+// The Profile page: the owner edits a section in their own words, or puts an
+// earlier version back. Both keep a version, so either can be undone.
+const profileEditShape = z.object({ section: z.enum(PROFILE_SECTIONS), body: z.string().trim().min(1, "Write something, or leave it as it was.") });
+
+export async function saveProfileAction(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user) return { ok: false, error: "Log in again." };
+  if (!db) return { ok: false, error: "DATABASE_URL is required." };
+  const parsed = profileEditShape.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the text." };
+  const { section, body } = parsed.data;
+  const limit = SECTION_INFO[section].maxWords;
+  if (wordCount(body) > limit) return { ok: false, error: `${SECTION_INFO[section].title} holds at most ${limit} words; this is ${wordCount(body)}.` };
+  try {
+    await saveProfileSection(db, user.name, { section, body, reason: "Edited by you", source: "page" });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save it." };
+  }
+  revalidatePath("/profile");
+  return { ok: true };
+}
+
+export async function restoreProfileAction(versionId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user) return { ok: false, error: "Log in again." };
+  if (!db) return { ok: false, error: "DATABASE_URL is required." };
+  const version = await getProfileVersion(db, user.name, versionId);
+  if (!version) return { ok: false, error: "That version no longer exists." };
+  await saveProfileSection(db, user.name, { section: version.section, body: version.body, reason: `Put back the version from ${version.createdAt.slice(0, 10)}`, source: "page" });
+  revalidatePath("/profile");
   return { ok: true };
 }
 

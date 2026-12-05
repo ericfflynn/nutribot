@@ -73,6 +73,32 @@ export async function saveProfileSection(
   return rows[0].id;
 }
 
+export type ProfileVersion = { id: string; section: ProfileSection; body: string; reason: string; source: string; createdAt: string };
+
+// Every section's versions, newest first, for the Profile page's history.
+export async function listProfileVersions(db: Queryable, userName: string): Promise<ProfileVersion[]> {
+  const { rows } = await db.query<ProfileVersion>(
+    `
+    select id::text, section, body, reason, source,
+      to_char(created_at at time zone $2, 'YYYY-MM-DD"T"HH24:MI') as "createdAt"
+    from public.profile_versions
+    where user_name = $1
+    order by created_at desc
+    limit 200
+    `,
+    [userName, TIME_ZONE()]
+  );
+  return rows;
+}
+
+export async function getProfileVersion(db: Queryable, userName: string, id: string): Promise<ProfileVersion | null> {
+  const { rows } = await db.query<ProfileVersion>(
+    `select id::text, section, body, reason, source, created_at::text as "createdAt" from public.profile_versions where user_name = $1 and id = $2::uuid`,
+    [userName, id]
+  );
+  return rows[0] ?? null;
+}
+
 // The owner confirmed a section is still right: its check-in restarts.
 export async function markSectionChecked(db: Queryable, userName: string, section: ProfileSection) {
   const { rowCount } = await db.query(`update public.profile_sections set checked_at = now() where user_name = $1 and section = $2`, [

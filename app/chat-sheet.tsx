@@ -758,12 +758,12 @@ export function ChatThread({
           <button type="button" className="text-button" onClick={startNewChat} disabled={sending || !messages.length}>
             New chat
           </button>
-          {/* What the chat remembers, to see and edit (app/memories). */}
-          <Link className="chat-memories" href="/memories" onClick={onLeave}>
+          {/* What the chat knows about them, to read and edit (app/profile). */}
+          <Link className="chat-memories" href="/profile" onClick={onLeave}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />
+              <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" />
             </svg>
-            Memories
+            Profile
           </Link>
         </div>
         {toolbar}
