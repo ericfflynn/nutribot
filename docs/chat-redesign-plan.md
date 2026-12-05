@@ -41,6 +41,17 @@ One document about the owner, in prose sections, always in context for the chat 
 
 Open: storage (one row per section with versions, likely `profile_sections` and `profile_versions`); how a proposal shows in chat (a card like other drafts, most likely).
 
+### The interview and keeping it current
+
+The profile is never finished. The interview starts it; the chat keeps it current from then on.
+
+- **Addressed to the owner** ("You want to…", "Right now you're…"), as if the chat were telling them what it knows. Claude reads it the same way.
+- **Nothing held back by default.** Sensitive things (a hard relationship, health worries, money) go in like anything else; the chat uses judgment about when to bring them up, as a friend would.
+- **Started in chat, a section at a time.** "Let's do my profile" (later a button on the Profile page) starts it. One question at a time with real follow-ups; it reads memories, journal, goals and habits first so it asks better questions, but writes only from the owner's answers. Any question can be skipped.
+- **Each section ends in a card:** the chat drafts the section, the owner edits or saves it. Saved sections are the progress: "keep going on my profile" picks up at the next empty one, days later if they like.
+- **Kept current as life changes:** when something said in chat changes a section (a new job, a goal dropped, a situation over), the chat proposes the edit as a card then and there.
+- **Routine check-ins:** each section has a review rhythm (Now weekly, Goals monthly, Direction and People every few months, What works as it grows). When one is due, the chat asks about it once, in the morning check-in or the next conversation ("Is the launch still the big thing this week?"), and proposes any change. Dreaming (Phase 5) adds proposals from what it notices.
+
 ## Phase 2: The core prompt
 
 Rewrite the chat's system prompt around the profile, at about 2,000 words:
@@ -91,7 +102,8 @@ The repo is public. Everything about the owner stays in the database; the repo h
 
 - **The profile is prose sections**, versioned, not structured rows.
 - **Inferred changes are proposed and approved**, not applied with Undo. Replaces dreaming.md's "hands off" goal for anything that changes what the app believes about the owner.
-- **The profile is seeded by a chat interview.**
+- **The profile is seeded by a chat interview**, a section at a time, then kept current: edits proposed when things change, and each section checked on its own rhythm.
+- **Addressed to the owner** ("You want…"), and **nothing held back by default**: the chat uses judgment about when to raise sensitive things.
 - **No agent framework.** The Claude Agent SDK stays; the change is in context, memory and prompt.
 - **What the chat looked up is stored** with each reply and replayed for the last few exchanges, in our own column, not through SDK sessions: the least new machinery (the owner: no janky stuff or tech debt).
 
