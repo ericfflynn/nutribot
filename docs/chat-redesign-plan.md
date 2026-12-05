@@ -52,11 +52,11 @@ Rewrite the chat's system prompt around the profile, at about 2,000 words:
 
 The domain rules move out of the prompt into instructions loaded when the chat is about to draft in that area: a `get_rules` tool, or the tool descriptions themselves, whichever tests better. The rules don't change, only when they're read.
 
-**Testing first.** Before rewriting, collect about 20 real phrasings (a meal, a workout, a vent, a question, a mixed report and question, a check-in answer, a correction) and keep them as a test set. Run each through `npm run brain` against the old prompt and the new one. Logging must be at least as accurate; conversation is judged by the owner.
+**Testing first.** Before rewriting, collect about 20 real phrasings (a meal, a workout, a vent, a question, a mixed report and question, a check-in answer, a correction) and keep them as a test set, outside the repo (see Privacy). Run each through `npm run brain` against the old prompt and the new one. Logging must be at least as accurate; conversation is judged by the owner.
 
 ## Phase 3: Real conversations
 
-- **The chat remembers its own work** within a conversation: each reply's tool calls and results (what it looked up) are saved on its `chat_messages` row (a `tool_log jsonb` column, collected in `runClaude` from the stream it already reads) and written into the next messages' history, the way drafts already are. Not the SDK's `SessionStore`/`resume` (alpha, replays whole sessions, more moving parts) and not hand-built native turns (`query()` takes only user messages). Replay is bounded (the owner, December 4, 2026: not every thread ever):
+- **The chat remembers its own work** within a conversation: each reply's tool calls and results (what it looked up) are saved on its `chat_messages` row (a `lookups jsonb` column, built December 4, 2026, collected in `runClaude` from the stream it already reads) and written into the next messages' history, the way drafts already are. Not the SDK's `SessionStore`/`resume` (alpha, replays whole sessions, more moving parts) and not hand-built native turns (`query()` takes only user messages). Replay is bounded (the owner, December 4, 2026: not every thread ever):
   - the last few exchanges (about 3) with their full tool results;
   - earlier today as text, each tool result cut to a line ("read sleep for Dec 3");
   - nothing before today; the profile and the continuity choice below carry what lasts.
@@ -72,6 +72,16 @@ The domain rules move out of the prompt into instructions loaded when the chat i
 ## Phase 5: Dreaming
 
 The nightly pass in [dreaming.md](dreaming.md), changed: instead of applying changes with Undo, it **proposes** profile edits and new or retired memories, each with its reason and evidence. Proposals wait for the owner (in the morning check-in or on the Profile page) and apply only when accepted. What's declined is shown to later nights so it isn't proposed again. Tidying that changes no meaning (merging exact duplicates) may still apply on its own; to settle when it's built.
+
+## Privacy
+
+The repo is public. Everything about the owner stays in the database; the repo holds only code and made-up examples.
+
+- **The profile** (direction, goals, people, life) lives only in Postgres. No doc, test, seed or commit quotes it.
+- **Lookups** are the owner's data and stay in `chat_messages`, like meals and journal entries.
+- **The test set** of real phrasings lives in a gitignored folder (`evals/private/`) or the database; anything committed is a made-up paraphrase.
+- **Prompts** (the core prompt, the interview, dreaming) use made-up examples only, never real names, goals or situations.
+- **Docs and decisions** describe the design, not the owner's life; quotes are about the app ("it feels robotic"), not about them.
 
 ## Order
 

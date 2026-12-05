@@ -3,6 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { query, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { joinTurnTexts } from "./chat-text";
+import { capResult, isLookup, toolName, type Lookup } from "./lookups";
 
 // Runs one request through the Claude Code binary (Agent SDK), authenticated by
 // CLAUDE_CODE_OAUTH_TOKEN. No built-in tools, no settings from disk and no
@@ -20,6 +21,8 @@ export type ClaudeRun = {
   model: string;
   durationMs: number;
   turns: number;
+  // The get_ and list_ calls made and what they returned (lib/lookups.ts).
+  lookups: Lookup[];
 };
 
 export class BrainError extends Error {}
@@ -72,11 +75,30 @@ export async function runClaude({
   // text from every turn or the reply loses everything said before the tool.
   // A turn that restates an earlier one replaces it (joinTurnTexts).
   const said = new Map<string, string[]>(); // text per assistant message
+  const calls = new Map<string, Omit<Lookup, "result">>(); // lookups awaiting their result, by tool_use id
+  const lookups: Lookup[] = [];
   for await (const message of run) {
+    if (message.type === "user" && Array.isArray(message.message.content)) {
+      for (const block of message.message.content) {
+        if (block.type !== "tool_result") continue;
+        const pending = calls.get(block.tool_use_id);
+        if (!pending) continue;
+        const result =
+          typeof block.content === "string"
+            ? block.content
+            : (block.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
+        lookups.push({ ...pending, result: capResult(result) });
+        calls.delete(block.tool_use_id);
+      }
+      continue;
+    }
     if (message.type === "assistant") {
       const turn = said.get(message.message.id) ?? [];
       for (const block of message.message.content) {
         if (block.type === "text" && block.text.trim()) turn.push(block.text.trim());
+        if (block.type === "tool_use" && isLookup(toolName(block.name))) {
+          calls.set(block.id, { tool: toolName(block.name), input: (block.input ?? {}) as Record<string, unknown> });
+        }
       }
       said.set(message.message.id, turn);
       continue;
@@ -87,7 +109,7 @@ export async function runClaude({
     }
     const joined = joinTurnTexts([...said.values()].map((turn) => turn.join("\n\n")));
     const text = joined || message.result;
-    return { text, model, durationMs: Date.now() - started, turns: message.num_turns };
+    return { text, model, durationMs: Date.now() - started, turns: message.num_turns, lookups };
   }
   throw new BrainError("Claude run ended without a result.");
 }

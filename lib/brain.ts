@@ -23,6 +23,7 @@ import { normalizeGeneratedMacroEstimate, type ParsedMacros } from "./macros";
 import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
 import { listHealthDays, listHealthWorkouts, listWeighIns } from "./health/queries";
+import { describeLookups, type Lookup } from "./lookups";
 import {
   getMacroEntry,
   getUserGoals,
@@ -138,11 +139,14 @@ export type ZoneGoalsDraft = {
 // IllnessDraft is from before ailments (Nov 10, 2026): old replies still show it.
 export type Draft = MealDraft | WorkoutDraft | IgnoreDraft | ZoneGoalsDraft | CheckinDraft | FeedbackDraft | AilmentDraft | IllnessDraft | ExerciseDraft | TopSetDraft | ExerciseGoalDraft | MemoryNote;
 
-export type Turn = { role: "user" | "assistant"; text: string };
+// An assistant turn carries what it looked up; the last few replies show it
+// in full (historyFrom in lib/chat.ts decides which).
+export type Turn = { role: "user" | "assistant"; text: string; lookups?: Lookup[]; fullLookups?: boolean };
 
 export type BrainReply = {
   reply: string;
   drafts: Draft[];
+  lookups: Lookup[];
   meta: { model: string; durationMs: number; turns: number };
 };
 
@@ -296,6 +300,7 @@ ${MEMORY_PROMPT}
 
 ## Everything else
 - You've been with them for months: their meals, workouts, journal, habits and watch data are all here. <recent_days> is the last week as the app sees it and their recent journal in their words; start from it and from your memories, as someone who knows them. For anything further back or more detailed, read it with the tools before you answer; never say you don't know them or only have what was saved as memories.
+- In <history>, "(You looked up: …)" before one of your replies is what you read for it: the last few replies show the results, older ones only the calls. Build on it for follow-ups ("why?", "what about Tuesday?"); look again for anything it doesn't cover, or when it may have changed since (a sync, something they logged).
 - Answer general questions directly. You can see their saved meals, workouts, goals, water, journal, habits and watch data.
 - Write short sentences, with a blank line between topics. For a report with several numbers (a health breakdown, a meal's items), a short "- " list is fine, each item a sentence or two, optionally starting with a **bold** label ("- **Resting HR:** 71, usually 65."). The chat shows only paragraphs, "- " and "1. " lists and **bold**: no headings, tables, nested lists or other markdown.`;
 }
@@ -327,13 +332,19 @@ async function describeRecentDays(db: Pool, userName: string, today: string) {
   return parts.length ? `<recent_days>\n${parts.join("\n\n")}\n</recent_days>` : "";
 }
 
+function describeTurn(turn: Turn) {
+  if (turn.role === "user") return `Them: ${turn.text}`;
+  const looked = describeLookups(turn.lookups ?? [], Boolean(turn.fullLookups));
+  return `${looked ? `${looked}\n` : ""}You: ${turn.text}`;
+}
+
 function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], memories = "", aboutThem = "") {
   const parts: string[] = [];
   if (aboutThem) parts.push(aboutThem);
   if (memories) parts.push(memories);
   if (history.length) {
     parts.push(
-      `<history>\n${history.map((turn) => `${turn.role === "user" ? "Them" : "You"}: ${turn.text}`).join("\n")}\n</history>`
+      `<history>\n${history.map(describeTurn).join("\n")}\n</history>`
     );
   }
   if (openDrafts.length) {
@@ -831,6 +842,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
   return {
     reply: run.text,
     drafts: [...drafts.values()],
+    lookups: run.lookups,
     meta: { model: run.model, durationMs: run.durationMs, turns: run.turns }
   };
 }

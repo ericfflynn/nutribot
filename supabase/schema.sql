@@ -471,6 +471,11 @@ alter table public.chat_messages
 create index if not exists chat_messages_conversation_idx
   on public.chat_messages (conversation_id, id);
 
+-- What a reply looked up (December 4, 2026): its get_ and list_ tool calls
+-- and results, so the next turns can build on them (lib/lookups.ts).
+alter table public.chat_messages
+  add column if not exists lookups jsonb not null default '[]'::jsonb;
+
 alter table public.chat_conversations enable row level security;
 
 -- Journal, habits and reminders (docs/journal-habits-plan.md).

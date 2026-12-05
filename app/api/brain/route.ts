@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
   try {
     const conversationId = await currentConversation(db, user.name);
-    const thread = await listMessages(db, user.name, conversationId, THREAD_LIMIT);
+    const thread = await listMessages(db, user.name, conversationId, THREAD_LIMIT, { withLookups: true });
     const reply = await runBrain(message, {
       db,
       userName: user.name,
@@ -50,7 +50,9 @@ export async function POST(request: Request) {
       syncIfMissing: true
     });
     const messageId = await appendExchange(db, user.name, conversationId, message, reply);
-    return Response.json({ message_id: messageId, ...reply });
+    // Lookups stay on the server: they're for Claude's next turn, not the page.
+    const { lookups: _lookups, ...shown } = reply;
+    return Response.json({ message_id: messageId, ...shown });
   } catch (error) {
     // Don't echo raw errors; they can include request details.
     console.error("brain failed", error instanceof Error ? error.name : "unknown");

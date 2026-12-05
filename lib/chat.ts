@@ -6,6 +6,7 @@ import type { Pool } from "pg";
 import type { BrainReply, Draft, Turn } from "./brain";
 import type { CheckinKind } from "./checkin";
 import { todayLocalDate } from "./dates";
+import { FULL_LOOKUP_REPLIES, type Lookup } from "./lookups";
 
 export type ChatMessage = {
   id: string;
@@ -13,6 +14,8 @@ export type ChatMessage = {
   content: string;
   drafts: Draft[];
   createdAt: string;
+  // What the reply looked up; read only for Claude (withLookups), never sent to the page.
+  lookups?: Lookup[];
 };
 
 // How much of the thread Claude sees, and how far back drafts stay editable.
@@ -54,11 +57,12 @@ export async function listMessages(
   db: Pool,
   userName: string,
   conversationId: string,
-  limit: number
+  limit: number,
+  options: { withLookups?: boolean } = {}
 ): Promise<ChatMessage[]> {
   const { rows } = await db.query<ChatMessage>(
     `
-    select id::text as "id", role, content, drafts, created_at::text as "createdAt"
+    select id::text as "id", role, content, drafts, created_at::text as "createdAt"${options.withLookups ? `, lookups` : ""}
     from (
       select * from public.chat_messages
       where user_name = $1 and conversation_id = $2
@@ -72,8 +76,17 @@ export async function listMessages(
   return rows;
 }
 
+// The last HISTORY_TURNS messages; the last FULL_LOOKUP_REPLIES replies carry
+// their lookups in full, earlier ones as a line (lib/lookups.ts).
 export function historyFrom(messages: ChatMessage[]): Turn[] {
-  return messages.slice(-HISTORY_TURNS).map((message) => ({ role: message.role, text: message.content }));
+  const recent = messages.slice(-HISTORY_TURNS);
+  const replies = recent.filter((message) => message.role === "assistant");
+  const full = new Set(replies.slice(-FULL_LOOKUP_REPLIES));
+  return recent.map((message) =>
+    message.role === "assistant" && message.lookups?.length
+      ? { role: message.role, text: message.content, lookups: message.lookups, fullLookups: full.has(message) }
+      : { role: message.role, text: message.content }
+  );
 }
 
 // The newest version of each draft from the last few replies.
@@ -114,11 +127,11 @@ export async function appendExchange(
     );
     const { rows } = await client.query<{ id: string }>(
       `
-      insert into public.chat_messages (user_name, conversation_id, role, content, drafts)
-      values ($1, $2, 'assistant', $3, $4::jsonb)
+      insert into public.chat_messages (user_name, conversation_id, role, content, drafts, lookups)
+      values ($1, $2, 'assistant', $3, $4::jsonb, $5::jsonb)
       returning id::text
       `,
-      [userName, conversationId, reply.reply, JSON.stringify(reply.drafts)]
+      [userName, conversationId, reply.reply, JSON.stringify(reply.drafts), JSON.stringify(reply.lookups)]
     );
     await client.query("commit");
     return rows[0].id;
