@@ -44,7 +44,7 @@ Model: `claude-sonnet-5-5` at medium effort (since December 4, 2026), overridabl
 }
 ```
 
-`GET /api/brain` returns the current conversation's last 40 messages: `{ messages: { id, role, content, drafts, createdAt }[] }`.
+`GET /api/brain` returns the current conversation's last 40 messages: `{ messages: { id, role, content, drafts, createdAt }[] }`. **Leaving the app mid-turn (December 10, 2026):** iOS drops the POST when the Home Screen app goes to the background, but the server finishes the turn and saves it. So the chat keeps the message on screen and, when the request fails or the app comes back, checks `GET /api/brain` every few seconds (up to 6 minutes) for the saved reply, matched by text and message id; only a server error or no reply by then shows an error. Before this, the owner re-sent about one message every few days after a spurious error.
 
 ## Memory
 

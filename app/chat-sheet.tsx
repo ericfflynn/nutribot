@@ -657,6 +657,50 @@ export function ChatThread({
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const sendingRef = useRef(false);
+  // The turn in flight: its message, the newest saved message id before it,
+  // and a number that changes once the turn is settled, so a late answer from
+  // the POST and one found in the thread can't both land.
+  const turnRef = useRef<{ n: number; message: string; afterId: number } | null>(null);
+  const turnCount = useRef(0);
+
+  // Looks for the turn's reply in the saved thread. The server finishes and
+  // saves a turn even when the phone drops the connection (the app went to the
+  // background), so the reply is there once it's done. True once it's shown.
+  async function recoverReply(turn: { n: number; message: string; afterId: number }) {
+    try {
+      const data = await fetch("/api/brain").then((response) => response.json());
+      if (!Array.isArray(data.messages)) return false;
+      const thread = data.messages as ChatMessage[];
+      const sent = thread.findLastIndex((item) => item.role === "user" && item.content === turn.message && Number(item.id) > turn.afterId);
+      if (sent < 0 || !thread.slice(sent + 1).some((item) => item.role === "assistant")) return false;
+      if (turnRef.current?.n !== turn.n) return true;
+      turnRef.current = null;
+      setMessages(thread);
+      setError(null);
+      setSending(false);
+      sendingRef.current = false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Checks the thread every few seconds until the turn is settled (or 6
+  // minutes pass): after the app comes back, iOS can leave the dropped request
+  // hanging instead of failing it.
+  const polling = useRef<Promise<void> | null>(null);
+  function pollTurn() {
+    polling.current ??= (async () => {
+      const deadline = Date.now() + 6 * 60 * 1000;
+      while (turnRef.current && Date.now() < deadline) {
+        if (await recoverReply(turnRef.current)) break;
+        await new Promise((resolve) => setTimeout(resolve, document.visibilityState === "visible" ? 3000 : 10000));
+      }
+      polling.current = null;
+    })();
+    return polling.current;
+  }
+
   useEffect(() => {
     const load = () =>
       fetch("/api/brain")
@@ -671,7 +715,12 @@ export function ChatThread({
     void load();
     // The Home Screen app can sit open for hours: reload the thread when it
     // comes back, so cards reflect replies and revisions made elsewhere.
-    const onVisible = () => document.visibilityState === "visible" && !sendingRef.current && void load();
+    // Mid-turn, look for the reply instead: it may have come while the app was away.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (turnRef.current) void pollTurn();
+      else if (!sendingRef.current) void load();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
@@ -703,28 +752,51 @@ export function ChatThread({
     sendingRef.current = true;
     setError(null);
     setInput("");
+    const afterId = Math.max(0, ...messages.map((item) => Number(item.id)).filter(Number.isFinite));
+    const turn = { n: ++turnCount.current, message, afterId };
+    turnRef.current = turn;
     const pending: ChatMessage = { id: `pending-${Date.now()}`, role: "user", content: message, drafts: [], createdAt: "" };
     setMessages((current) => [...current, pending]);
+    const settled = () => turnRef.current?.n !== turn.n;
+    const fail = (text: string) => {
+      if (settled()) return;
+      turnRef.current = null;
+      setMessages((current) => current.filter((item) => item.id !== pending.id));
+      setInput(message);
+      setError(text);
+      setSending(false);
+      sendingRef.current = false;
+    };
+
+    let response: Response;
+    let data: { error?: string; message_id?: string; reply?: string; drafts?: Draft[] };
     try {
-      const response = await fetch("/api/brain", {
+      response = await fetch("/api/brain", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, date })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The assistant couldn't answer.");
-      setMessages((current) => [
-        ...current,
-        { id: data.message_id, role: "assistant", content: data.reply, drafts: data.drafts, createdAt: "" }
-      ]);
-    } catch (caught) {
-      setMessages((current) => current.filter((item) => item.id !== pending.id));
-      setInput(message);
-      setError(caught instanceof Error ? caught.message : "The assistant couldn't answer.");
-    } finally {
-      setSending(false);
-      sendingRef.current = false;
+      data = await response.json();
+    } catch {
+      // The connection dropped, usually because the app went to the
+      // background. The turn goes on on the server: wait for it in the thread
+      // (a turn runs up to 5 minutes) rather than showing an error.
+      await pollTurn();
+      fail("Lost the connection before the reply came. Send it again.");
+      return;
     }
+    if (settled()) return; // already shown from the thread
+    if (!response.ok) {
+      fail(data.error || "The assistant couldn't answer.");
+      return;
+    }
+    turnRef.current = null;
+    setMessages((current) => [
+      ...current,
+      { id: data.message_id ?? `reply-${Date.now()}`, role: "assistant", content: data.reply ?? "", drafts: data.drafts ?? [], createdAt: "" }
+    ]);
+    setSending(false);
+    sendingRef.current = false;
   }
 
   async function startNewChat() {
