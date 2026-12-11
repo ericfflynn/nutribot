@@ -49,6 +49,13 @@
   box-sizing: border-box;
 }
 
+/* Nothing should be wider than the screen; if something is, clip it rather
+   than let the page pan sideways on the phone. */
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -5390,9 +5397,13 @@ details[open] .journal-preview {
   color: var(--muted);
 }
 
-.missing-pills span.untouched {
+.missing-pills span.recent {
   background: var(--status-low-soft);
   color: var(--status-low-ink);
+}
+
+.missing-pills strong {
+  margin-left: 5px;
 }
 
 .training-missing .footnote {
@@ -5585,6 +5596,18 @@ details[open] .journal-preview {
 .training-lookback li > div {
   display: grid;
   gap: 6px;
+  min-width: 0;
+}
+
+/* The timeline's editors are narrow (beside the day column): a muscle's
+   intensity buttons drop under its name rather than pushing the row past
+   the card, which let the whole page pan sideways (Dec 9, 2026). */
+.training-lookback-item {
+  min-width: 0;
+}
+
+.training-lookback .intensity-row {
+  flex-wrap: wrap;
 }
 
 .training-lookback p {

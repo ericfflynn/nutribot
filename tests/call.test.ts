@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, unloggedHabits, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
-import { isRecapDay, recapRange } from "@/lib/body-state/recap";
+import { codeRecap, isRecapDay, recapRange } from "@/lib/body-state/recap";
 import type { BodyState } from "@/lib/body-state/types";
 import type { WorkoutSession } from "@/lib/workouts";
 
@@ -114,4 +114,26 @@ test("recap: Mondays, covering the calendar week through yesterday", () => {
   assert.equal(isRecapDay("2026-12-05"), false);
   assert.deepEqual(recapRange("2026-12-07"), { from: "2026-11-30", to: "2026-12-06" });
   assert.deepEqual(recapRange("2026-12-05"), { from: "2026-11-30", to: "2026-12-04" });
+});
+
+test("recap: the code writes one from the totals when Claude can't", () => {
+  const week = {
+    from: "2026-11-30",
+    to: "2026-12-06",
+    workouts: ["Mon Legs", "Wed Push", "Fri Pull"],
+    musclePoints: [
+      { muscle: "Quads", points: 4, target: 4 },
+      { muscle: "Chest", points: 3, target: 4 },
+      { muscle: "Traps", points: 0, target: 4 },
+      { muscle: "Calves", points: 0, target: 4 }
+    ],
+    zones: [{ zone: "moderate", minutes: 140, goal: 150 }],
+    weight: { first: { day: "2026-12-01", pounds: 181 }, last: { day: "2026-12-05", pounds: 180.4 }, weekBefore: { day: "2026-11-28", pounds: 181.6 } },
+    journal: []
+  };
+  assert.equal(
+    codeRecap(week),
+    "3 logged sessions last week. Quads reached 4 points. Traps and Calves got nothing. Cardio: moderate 140 of 150 min. Weight 180.4 lb, from 181.6 the week before."
+  );
+  assert.equal(codeRecap({ ...week, workouts: [], musclePoints: [], zones: [], weight: null }), "No logged sessions last week. No muscle reached 4 points.");
 });

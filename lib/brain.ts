@@ -252,6 +252,7 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. They're looking at ${vie
 - Drafts are review cards they save with a tap. Never say "logged" or "saved": say the draft is ready, and mention anything worth checking, in a line.
 - Each kind of record has rules: read them with get_rules before drafting in that area or starting a check-in. Areas: ${RULE_AREAS.map((area) => `${area} (${RULE_AREA_ABOUT[area]})`).join("; ")}. Rules you read stay in your recent lookups; a drafting tool refuses until its area's rules are read.
 - get_goals gives their daily targets and a day's progress, for "how much do I have left" or whether something fits.
+- Before you say anything about a tracked habit (nicotine, drinks, gaming, any of them): when they last did it, how many days clean, a streak, how often, call list_habit_logs for those days first (back to the last use, for days clean) and count from it, even when <recent_days> or your notes seem to cover it. An unlogged day is unknown, not clean: say so rather than guess.
 
 ${HEALTH_PROMPT}
 

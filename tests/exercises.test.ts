@@ -60,8 +60,10 @@ test("sets and goals must fit how the exercise is measured", () => {
   assert.match(checkMeasure("reps", { weightLb: 25, reps: 10, seconds: null })!, /bodyweight/);
 });
 
-test("the best set is by estimated max, and lines read plainly", () => {
-  assert.deepEqual(bestOf(history.filter((item) => item.exerciseId === SQUAT)), { line: "255 lb × 5", date: "2026-11-01", estimatedMax: 298 });
+test("the best set is the heaviest, with the highest estimated max beside it, and lines read plainly", () => {
+  assert.deepEqual(bestOf(history.filter((item) => item.exerciseId === SQUAT)), { line: "265 lb × 3", date: "2026-11-08", maxLb: 265, estimatedMax: 298 });
+  assert.deepEqual(bestOf([set("2026-11-15", SQUAT, 275, 3), set("2026-12-09", SQUAT, 295, 1)]), { line: "295 lb × 1", date: "2026-12-09", maxLb: 295, estimatedMax: 303 });
+  assert.deepEqual(bestOf([set("2026-11-10", HANG, null, null, 3, 20)]), { line: "3 × 20 s", date: "2026-11-10", maxLb: null, estimatedMax: null });
   assert.equal(bestOf([]), null);
   assert.equal(setLine({ weightLb: null, reps: 20, sets: 2, seconds: null }), "2 × 20 reps");
   assert.equal(setLine({ weightLb: null, reps: null, sets: 3, seconds: 30 }), "3 × 30 s");

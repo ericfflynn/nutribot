@@ -139,13 +139,22 @@ export function goalProgress(goal: ExerciseGoalInput, history: readonly TopSetIn
   return { reached: false, line: `best ${setLine(best)} (${best.date})${how}` };
 }
 
-export type ExerciseBest = { line: string; date: string; estimatedMax: number | null };
+// maxLb: the heaviest weight lifted, for weighted work; null otherwise.
+export type ExerciseBest = { line: string; date: string; maxLb: number | null; estimatedMax: number | null };
 
-// An exercise's best set so far: the highest estimated max for weighted
-// work (heaviest when it's all over 10 reps), the longest hold, the most reps.
+// An exercise's best set so far. Weighted work: the heaviest set (its max,
+// more reps breaking a tie), with the highest estimated max across every set
+// beside it; the owner, Dec 9, 2026, missed a 295 single shown as 275 × 3
+// because that set's estimate was higher. Otherwise the longest hold, the most reps.
 export function bestOf(history: readonly TopSetInput[]): ExerciseBest | null {
-  const score = (item: TopSetInput) =>
-    item.seconds != null ? item.seconds : (estimatedMax(item.weightLb, item.reps) ?? item.weightLb ?? item.reps ?? 0);
+  if (!history.length) return null;
+  const weighted = history.filter((item) => item.weightLb != null && item.seconds == null);
+  if (weighted.length) {
+    const heaviest = [...weighted].sort((a, b) => b.weightLb! - a.weightLb! || (b.reps ?? 0) - (a.reps ?? 0) || a.date.localeCompare(b.date))[0];
+    const estimates = weighted.map((item) => estimatedMax(item.weightLb, item.reps)).filter((value): value is number => value != null);
+    return { line: setLine(heaviest), date: heaviest.date, maxLb: heaviest.weightLb, estimatedMax: estimates.length ? Math.max(...estimates) : null };
+  }
+  const score = (item: TopSetInput) => item.seconds ?? item.reps ?? 0;
   const best = [...history].sort((a, b) => score(b) - score(a) || a.date.localeCompare(b.date))[0];
-  return best ? { line: setLine(best), date: best.date, estimatedMax: estimatedMax(best.weightLb, best.reps) } : null;
+  return { line: setLine(best), date: best.date, maxLb: null, estimatedMax: null };
 }

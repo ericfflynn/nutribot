@@ -18,7 +18,7 @@ import { callOf, morningBrief } from "./brief";
 import { buildBodyState } from "./build";
 import { limitsLine, musclesLine, severityLabel } from "../ailments-core";
 import { loadBodySources } from "./load";
-import { describeLastWeek, isRecapDay } from "./recap";
+import { codeRecap, describeLastWeek, isRecapDay, lastWeekOf } from "./recap";
 import { saveBodyState } from "./store";
 import type { BodySources, BodyState } from "./types";
 
@@ -430,24 +430,28 @@ export async function makeCall(
   options: { recap?: boolean } = {}
 ): Promise<DailyCall> {
   const madeAt = localDateTime();
-  const fallback = rulesCall(state, madeAt);
   const date = state.meta.date;
   const recap = options.recap ?? isRecapDay(date);
+  // On a recap day the week's totals come first: the rules' call carries the
+  // code's recap, so Monday has one even when Claude fails.
+  const week = recap ? await lastWeekOf(db, userName, date, sources).catch(() => null) : null;
+  const rules = rulesCall(state, madeAt);
+  const fallback = week ? { ...rules, recap: codeRecap(week) } : rules;
   try {
-    const [journal, profile, planned, lastDays, conversations, lastWeek] = await Promise.all([
+    const [journal, profile, planned, lastDays, conversations] = await Promise.all([
       listJournalEntries(db, userName, addDays(date, -3), date),
       getProfile(db, userName),
       theirPlan(db, userName, date),
       describeLastDays(db, userName, state, sources.sessions),
-      describeRecentConversations(db, userName, date),
-      recap ? describeLastWeek(db, userName, date, sources) : Promise.resolve("")
+      describeRecentConversations(db, userName, date)
     ]);
+    const lastWeek = week ? describeLastWeek(week) : "";
     const unlabeled = unlabeledWorkouts(sources.fitbit, date);
     const unlogged = unloggedHabits(state);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
     let made: DailyCall | null = null;
     const server = "nutribot_call";
-    await runClaude({
+    const run = () => runClaude({
       system: callPrompt(date) + (recap ? `\n\n${RECAP_PROMPT}` : ""),
       prompt: [
         `<body_state>\n${JSON.stringify(state)}\n</body_state>`,
@@ -475,9 +479,14 @@ export async function makeCall(
       effort: "medium",
       maxTurns: 4
     });
+    // One more try when the first run fails or ends without a call (Dec 7 and
+    // 10, 2026 fell back to the rules; a second run usually gets through).
+    await run().catch((error) => console.error("daily call: first try failed", error));
+    if (!made) await run();
+    if (!made) console.error("daily call: Claude made no call; using the rules");
     return made ?? fallback;
-  } catch {
-    console.error("daily call failed; using the rules");
+  } catch (error) {
+    console.error("daily call failed; using the rules", error);
     return fallback;
   }
 }

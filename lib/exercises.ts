@@ -344,7 +344,7 @@ export function exerciseTools(context: {
             secondary: exercise.secondary,
             ...(exercise.notes ? { notes: exercise.notes } : {}),
             ...(exercise.status === "archived" ? { archived: true, merged_into: exercise.mergedInto } : {}),
-            best: best ? `${best.line} on ${best.date}${best.estimatedMax ? ` (est. max ${best.estimatedMax})` : ""}` : null,
+            best: best ? `${best.maxLb != null ? "heaviest " : ""}${best.line} on ${best.date}${best.estimatedMax && best.estimatedMax > (best.maxLb ?? 0) ? ` (est. max ${best.estimatedMax} from any set)` : ""}` : null,
             goals: goals
               .filter((goal) => goal.exerciseId === exercise.id)
               .map((goal) => ({ id: goal.id, goal: setLine(goal), progress: goalProgress(goal, own).line })),
