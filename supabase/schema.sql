@@ -851,11 +851,18 @@ create table if not exists public.exercise_goals (
   reps smallint check (reps between 1 and 100),
   sets smallint not null default 1 check (sets between 1 and 20),
   seconds integer check (seconds between 1 and 3600),
-  status text not null default 'active' check (status in ('active', 'dropped')),
+  status text not null default 'active',
   created_at timestamptz not null default now(),
   resolved_at timestamptz,
   check ((reps is not null) <> (seconds is not null))
 );
+
+-- Goals keep their history (December 10, 2026): an edit closes the old goal
+-- as replaced and starts a new one, a top set that meets it marks it reached,
+-- and resolved_at is when it was reached, replaced or dropped.
+alter table public.exercise_goals drop constraint if exists exercise_goals_status_check;
+alter table public.exercise_goals add constraint exercise_goals_status_check
+  check (status in ('active', 'reached', 'replaced', 'dropped'));
 
 create index if not exists exercise_goals_exercise_idx on public.exercise_goals (user_name, exercise_id);
 
