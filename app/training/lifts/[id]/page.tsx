@@ -85,7 +85,8 @@ export default async function LiftPage({ params, searchParams }: { params: Promi
 
   return (
     <AppShell user={user} date={today} active="training" title={exercise.name}>
-      <Link href="/training" className="lift-back">
+      {/* Back to the lift's row on Training, not the top of the tab. */}
+      <Link href={`/training#lift-${exercise.id}`} className="lift-back">
         ‹ Training
       </Link>
       <p className="lift-muscles">{exercise.primary.join(", ")}</p>

@@ -15,7 +15,7 @@ export const RULE_AREA_ABOUT: Record<RuleArea, string> = {
   workouts: "drafting workouts, muscles and intensity, watch matching, ignoring recordings, zone goals",
   checkins: "check-ins, journal entries, habits",
   ailments: "illness, injury and pain",
-  exercises: "named lifts, top sets and exercise goals",
+  exercises: "named lifts, top sets and exercise goals, and questions about maxes, estimated maxes and what to attempt",
   feedback: "app bugs, ideas and changes",
   call: "revising today's training call and the week's plan"
 };

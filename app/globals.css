@@ -6351,3 +6351,19 @@ a.training-lift-head {
   cursor: pointer;
   color: var(--accent);
 }
+
+.training-lifts-list li {
+  scroll-margin-top: 80px;
+}
+
+/* The lift page while it loads */
+.lift-loading {
+  display: grid;
+  gap: 12px;
+}
+
+.lift-loading div {
+  border-radius: var(--radius);
+  background: var(--surface);
+  opacity: 0.7;
+}

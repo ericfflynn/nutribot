@@ -424,7 +424,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
         {lifts.length ? (
           <ul className="training-lifts-list">
             {lifts.map(({ exercise, best, goals: targets }) => (
-              <li key={exercise.id}>
+              <li key={exercise.id} id={`lift-${exercise.id}`}>
                 <Link className="training-lift-head" href={`/training/lifts/${exercise.id}`}>
                   <span>
                     <strong>{exercise.name}</strong>
