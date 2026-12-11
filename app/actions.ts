@@ -34,6 +34,7 @@ import { getProfileVersion, saveProfileSection } from "@/lib/profile";
 import { PROFILE_SECTIONS, SECTION_INFO, wordCount } from "@/lib/profile-core";
 import {
   checkMeasure,
+  exerciseShape,
   listExerciseGoals,
   listExercises,
   listTopSets,
@@ -1192,5 +1193,48 @@ export async function saveLiftGoalAction(
     return { ok: true, reached: saved?.status === "reached" };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+// Adds a lift to the exercise list by hand (Training's Add lift form).
+export async function createLiftAction(input: {
+  name: string;
+  measure: string;
+  primary: string[];
+  secondary: string[];
+}): Promise<{ ok: boolean; error?: string; id?: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user || !db) return { ok: false, error: "Log in again." };
+  const name = input.name.trim().replace(/\s+/g, " ");
+  const parsed = exerciseShape.safeParse({
+    name,
+    aliases: [],
+    measure: input.measure,
+    primary: input.primary,
+    secondary: input.secondary.filter((muscle) => !input.primary.includes(muscle)),
+    notes: null
+  });
+  if (!parsed.success) return { ok: false, error: name.length < 2 ? "Give it a name." : "Pick 1 to 4 main muscles (up to 6 others)." };
+  const taken = (await listExercises(db, user.name)).find(
+    (item) => item.name.toLowerCase() === name.toLowerCase() || item.aliases.some((alias) => alias.toLowerCase() === name.toLowerCase())
+  );
+  if (taken) return { ok: false, error: `That's already on the list as ${taken.name}.` };
+  try {
+    const id = await saveExerciseDraft(db, user.name, {
+      type: "exercise",
+      id: "manual",
+      action: "create",
+      exercise_id: null,
+      fields: parsed.data,
+      before: null,
+      into: null,
+      history: { sets: 0, goals: 0 },
+      saved_id: null
+    });
+    revalidatePath("/training");
+    return { ok: true, id };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't add that." };
   }
 }

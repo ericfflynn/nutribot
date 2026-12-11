@@ -6321,3 +6321,33 @@ a.training-lift-head {
 .lift-about {
   margin: 0 4px;
 }
+
+.lift-add {
+  justify-self: start;
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.lift-field > select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.lift-muscle-pick {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--line);
+  font-size: 16px;
+}
+
+.lift-muscle-pick summary {
+  cursor: pointer;
+  color: var(--accent);
+}

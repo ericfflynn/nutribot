@@ -5,8 +5,8 @@
 // way in every record needs.
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { deleteTopSetAction, saveLiftGoalAction, saveTopSetAction } from "./actions";
-import { scoreOf, type ExerciseMeasure } from "@/lib/exercises-core";
+import { createLiftAction, deleteTopSetAction, saveLiftGoalAction, saveTopSetAction } from "./actions";
+import { EXERCISE_MEASURES, MEASURE_LABELS, scoreOf, type ExerciseMeasure } from "@/lib/exercises-core";
 
 export type LiftAmounts = { weightLb: number | null; reps: number | null; sets: number; seconds: number | null };
 
@@ -332,5 +332,97 @@ export function TopSetRow({
         {aside ? <small>{aside}</small> : null}
       </button>
     </li>
+  );
+}
+
+function MuscleChips({ muscles, value, max, onChange }: { muscles: readonly string[]; value: string[]; max: number; onChange: (next: string[]) => void }) {
+  return (
+    <div className="muscle-row">
+      {muscles.map((muscle) => {
+        const on = value.includes(muscle);
+        return (
+          <button
+            key={muscle}
+            type="button"
+            className={on ? "muscle-toggle small on" : "muscle-toggle small"}
+            aria-pressed={on}
+            disabled={!on && value.length >= max}
+            onClick={() => onChange(on ? value.filter((item) => item !== muscle) : [...value, muscle])}
+          >
+            {muscle}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Training's Add lift: a new exercise by hand (name, how it's measured, its
+// muscles), then straight to its page to log a top set or set a goal.
+export function AddLift({ muscles }: { muscles: readonly string[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [measure, setMeasure] = useState<ExerciseMeasure>("weight_reps");
+  const [primary, setPrimary] = useState<string[]>([]);
+  const [secondary, setSecondary] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!open) {
+    return (
+      <button type="button" className="text-button lift-add" onClick={() => setOpen(true)}>
+        + Add lift
+      </button>
+    );
+  }
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const result = await createLiftAction({ name, measure, primary, secondary });
+    setBusy(false);
+    if (!result.ok || !result.id) {
+      setError(result.error ?? "Couldn't add that.");
+      return;
+    }
+    router.push(`/training/lifts/${result.id}`);
+  }
+
+  return (
+    <FormFrame title="Add lift">
+      <label className="lift-field">
+        <span>Name</span>
+        <input value={name} placeholder="Deadlift" maxLength={60} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <div className="lift-field">
+        <span>Measured by</span>
+        <select value={measure} onChange={(event) => setMeasure(event.target.value as ExerciseMeasure)}>
+          {EXERCISE_MEASURES.map((item) => (
+            <option key={item} value={item}>
+              {MEASURE_LABELS[item]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="lift-muscle-pick">
+        <span>Main muscles</span>
+        <MuscleChips muscles={muscles} value={primary} max={4} onChange={(next) => (setPrimary(next), setSecondary(secondary.filter((item) => !next.includes(item))))} />
+      </div>
+      <details className="lift-muscle-pick">
+        <summary>Other muscles{secondary.length ? ` (${secondary.length})` : ""}</summary>
+        <MuscleChips muscles={muscles.filter((muscle) => !primary.includes(muscle))} value={secondary} max={6} onChange={setSecondary} />
+      </details>
+      {error ? <p className="workout-editor-error">{error}</p> : null}
+      <div className="lift-form-actions">
+        <span className="workout-editor-spacer" />
+        <button type="button" className="button secondary compact" disabled={busy} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <button type="button" className="button compact" disabled={busy} onClick={save}>
+          {busy ? "Adding…" : "Add"}
+        </button>
+      </div>
+    </FormFrame>
   );
 }

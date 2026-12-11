@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AppShell, Login } from "../shared-ui";
 import { BodyMap, type MuscleView } from "../body-map";
 import { LabelButton, MergeControls, RestoreButton, WorkoutEditor } from "../training-ui";
+import { AddLift } from "../lift-ui";
 import { getSessionUser } from "@/lib/auth";
 import { addDays, currentWeekToDate, todayLocalDate } from "@/lib/dates";
 import { ZONES, getZoneBounds, zoneGoalsOf, zoneMinutes, type ZoneMinutes } from "@/lib/health/zones";
@@ -154,8 +155,8 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
     listTopSets(db, user.name),
     listExerciseGoals(db, user.name)
   ]);
-  // Lifts & goals: each exercise with a top set or a goal, most recently
-  // logged first, with its best set and its goals' progress.
+  // Lifts & goals: every exercise, most recently logged first, with its best
+  // set and its goals' progress.
   const lifts = exercises
     .map((exercise) => {
       const own = topSets.filter((item) => item.exerciseId === exercise.id);
@@ -168,8 +169,8 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
           .map((goal) => ({ id: goal.id, label: setLine(goal), progress: goalProgress(goal, own) }))
       };
     })
-    .filter((item) => item.best || item.goals.length)
-    .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+    // Every lift on the list, so one added by hand shows before its first set.
+    .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.exercise.name.localeCompare(b.exercise.name));
   const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
   // Heart-rate zones: this calendar week's watch workouts so far, and the
   // average week over the 4 full weeks before, ignored recordings left out.
@@ -434,7 +435,11 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                       {best.maxLb != null ? `Max ${best.line}` : best.line} · {shortDate(best.date)}
                       {best.estimatedMax && best.estimatedMax > (best.maxLb ?? 0) ? <small>est. max {best.estimatedMax} lb</small> : null}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="training-lift-best">
+                      <small>No top sets yet</small>
+                    </span>
+                  )}
                 </Link>
                 {targets.map((goal) => (
                   <p key={goal.id} className={goal.progress.reached ? "training-lift-goal reached" : "training-lift-goal"}>
@@ -445,8 +450,9 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             ))}
           </ul>
         ) : (
-          <p className="footnote">Tell the chat a top set (&ldquo;hit 275x3 on squat&rdquo;) or a goal (&ldquo;I want 3 dead hangs of 30 seconds&rdquo;) to track it here.</p>
+          <p className="footnote">Add a lift, or tell the chat a top set (&ldquo;hit 275x3 on squat&rdquo;), to track it here.</p>
         )}
+        <AddLift muscles={TRACKED_MUSCLES} />
       </section>
 
       {ignoredWorkouts.length ? (

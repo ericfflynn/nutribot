@@ -320,7 +320,8 @@ export const EXERCISE_PROMPT = `## Exercises, top sets and goals
 - Muscles for an exercise are where it's felt and what it trains, as a coach would list them: main muscles first (Back Squat: Quads and Glutes; Hamstrings, Lower Back and Adductors secondary). Muscle points for the week still come from the logged workout, not from top sets.`;
 
 const muscle = z.enum(TRACKED_MUSCLES as unknown as [TrackedMuscle, ...TrackedMuscle[]]);
-const exerciseShape = z.object({
+// An exercise's fields, as the chat drafts them and the Add lift form sends them.
+export const exerciseShape = z.object({
   name: z.string().min(2).max(60).describe("Plain title case: \"Back Squat\"."),
   aliases: z.array(z.string().min(1).max(60)).max(10).describe("Other names they use for it."),
   measure: z.enum(EXERCISE_MEASURES),
