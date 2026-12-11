@@ -4,6 +4,9 @@ import { sendDueReminders } from "@/lib/reminders";
 import { getPool } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+// Wind-downs and check-ins run Claude (lib/nudges.ts).
+export const maxDuration = 300;
 
 // One daily Vercel Cron job per UTC hour (Hobby allows each job once a day),
 // so this runs every hour; each run sends whatever reminders are due in the

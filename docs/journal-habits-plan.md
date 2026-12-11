@@ -169,6 +169,15 @@ Migrated October 12, 2026 to two rows reproducing the old behavior: "8 pm: Xbox 
 
 **Never annoying.** Nothing for things already logged, one notification per hour at most, no "you missed 3 days" messages.
 
+
+### Messages from Claude (December 10, 2026)
+
+Two reminder kinds whose text Claude writes when they're due (`lib/nudges.ts`), posted as the chat's next message and pushed (tapping opens `/chat`). Both are rows on the Habits tab like any reminder; their optional message is a note for Claude.
+
+- **Wind down** (`winddown`): at its hour on its days (weeknights, 9 pm), 1-3 sentences on why winding down matters to them, from the profile, with today as the reason when they're run down (recovery, sleep, illness or injury, a hard day, the journal). Plain "Time to start winding down for bed." when Claude fails.
+- **Check-ins** (`nudge`): up to 2 a day at random hours from the reminder's hour through 7 pm, at least 3 hours apart, picked from the date (`nudgeHours`) so every hourly run agrees; each send is recorded as `<id>@<hour>`. Claude picks one specific thing from the journal, chat or body state to ask about, or answers SKIP; none while they've chatted in the last 2 hours.
+- When one is due with other reminders, Claude's message leads the notification and the others fold in under it. The cron route ships the Claude binary for this. `npm run nudge -- [winddown|nudge] [--force]` prints one without sending.
+
 ## Schema
 
 Added to `supabase/schema.sql` when built, idempotent like the rest:

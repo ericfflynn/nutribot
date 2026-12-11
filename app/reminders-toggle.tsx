@@ -13,6 +13,8 @@ import {
 import { WEEKDAY_LABELS, describeDays } from "@/lib/habits";
 import type { PushSubscriptionInput } from "@/lib/reminders";
 import {
+  NUDGES_PER_DAY,
+  NUDGE_LAST_HOUR,
   REMINDER_KINDS,
   REMINDER_KIND_LABELS,
   formatHour,
@@ -134,7 +136,7 @@ function ReminderForm({
         </label>
       ) : null}
       <label className="workout-editor-field">
-        <span>Time (sent within the hour)</span>
+        <span>{kind === "nudge" ? `From (random times until ${formatHour(NUDGE_LAST_HOUR)}, up to ${NUDGES_PER_DAY} a day)` : "Time (sent within the hour)"}</span>
         <select value={hour} onChange={(event) => setHour(Number(event.target.value))}>
           {Array.from({ length: 24 }, (_, value) => (
             <option key={value} value={value}>
@@ -163,7 +165,13 @@ function ReminderForm({
         </div>
       </fieldset>
       <label className="workout-editor-field">
-        <span>{kind === "custom" ? "Message" : "Message (optional; replaces the built-in text)"}</span>
+        <span>
+          {kind === "custom"
+            ? "Message"
+            : kind === "winddown" || kind === "nudge"
+              ? "Note for Claude (optional: what to keep in mind)"
+              : "Message (optional; replaces the built-in text)"}
+        </span>
         <input value={message} maxLength={120} onChange={(event) => setMessage(event.target.value)} />
       </label>
       <label className="reminder-enabled">
@@ -207,7 +215,8 @@ function ReminderForm({
 
 function describeReminder(reminder: ReminderRule) {
   const what = reminder.kind === "habit" ? reminder.habitName ?? "Habit" : reminder.kind === "custom" ? reminder.message : REMINDER_KIND_LABELS[reminder.kind];
-  return `${formatHour(reminder.hour)} · ${what}`;
+  const when = reminder.kind === "nudge" ? `${formatHour(reminder.hour)}–${formatHour(NUDGE_LAST_HOUR)}` : formatHour(reminder.hour);
+  return `${when} · ${what}`;
 }
 
 // The reminders list: when each fires, today's status, and editing.

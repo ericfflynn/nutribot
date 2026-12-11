@@ -11,7 +11,9 @@ const nextConfig: NextConfig = {
     "/api/brain": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
     // The morning call runs Claude after a sync.
     "/api/cron/health-sync": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
-    "/api/health/auto-sync": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"]
+    "/api/health/auto-sync": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
+    // Wind-downs and check-ins are written by Claude when they're due.
+    "/api/cron/reminders": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"]
   }
 };
 

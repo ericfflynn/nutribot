@@ -19,6 +19,7 @@
     "body:states": "node --env-file=.env.local --import tsx scripts/body-states.ts",
     "db:backup": "scripts/db-backup.sh",
     "call": "node --env-file=.env.local --import tsx scripts/call.ts",
+    "nudge": "node --env-file=.env.local --import tsx scripts/nudge.ts",
     "eval:chat": "node --env-file=.env.local --import tsx scripts/eval-chat.ts"
   },
   "dependencies": {

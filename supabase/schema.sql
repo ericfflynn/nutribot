@@ -579,7 +579,7 @@ alter table public.habits
 create table if not exists public.reminders (
   id uuid primary key default gen_random_uuid(),
   user_name text not null,
-  kind text not null check (kind in ('checkin', 'journal', 'habits', 'habit', 'custom')),
+  kind text not null,
   habit_id uuid references public.habits (id) on delete cascade,
   hour smallint not null check (hour between 0 and 23),
   days smallint[],
@@ -591,6 +591,12 @@ create table if not exists public.reminders (
   check ((kind = 'habit') = (habit_id is not null)),
   check (kind <> 'custom' or message is not null)
 );
+
+-- winddown and nudge (December 10, 2026): messages Claude writes when due
+-- (lib/nudges.ts), the weeknight wind-down and a few check-ins a day.
+alter table public.reminders drop constraint if exists reminders_kind_check;
+alter table public.reminders add constraint reminders_kind_check
+  check (kind in ('checkin', 'journal', 'habits', 'habit', 'custom', 'winddown', 'nudge'));
 
 create index if not exists reminders_user_idx on public.reminders (user_name);
 

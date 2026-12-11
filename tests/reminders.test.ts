@@ -1,7 +1,7 @@
 // Reminder scheduling and completion awareness (lib/reminder-rules.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildNotification, isDue, reminderLine, type DayState, type ReminderRule } from "../lib/reminder-rules";
+import { NUDGE_LAST_HOUR, buildNotification, isDue, nudgeHours, reminderLine, sendKey, type DayState, type ReminderRule } from "../lib/reminder-rules";
 
 const base: ReminderRule = {
   id: "r1",
@@ -70,4 +70,29 @@ test("everything due at once is one notification", () => {
   assert.deepEqual(notification.reminderIds, ["a", "b", "c"]);
   assert.match(notification.url, /reminders=a%2Cb%2Cc/);
   assert.equal(buildNotification([{ ...base, kind: "journal" }], allDone), null);
+});
+
+test("check-ins: up to 2 random hours a day in the window, 3 apart, the same all day", () => {
+  const nudge = { ...base, kind: "nudge" as const, hour: 11 };
+  for (const date of ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]) {
+    const hours = nudgeHours(nudge, date);
+    assert.equal(hours.length, 2);
+    assert.ok(hours.every((hour) => hour >= 11 && hour <= NUDGE_LAST_HOUR));
+    assert.ok(hours[1] - hours[0] >= 3);
+    assert.deepEqual(nudgeHours(nudge, date), hours);
+  }
+  assert.notDeepEqual(
+    ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"].map((date) => nudgeHours(nudge, date).join()),
+    Array(4).fill(nudgeHours(nudge, "2026-12-10").join())
+  );
+  const [first] = nudgeHours(nudge, "2026-12-10");
+  const at = { ...context, date: "2026-12-10", weekday: 4, hour: first };
+  assert.ok(isDue(nudge, at));
+  assert.equal(isDue(nudge, { ...at, sentToday: new Set([sendKey(nudge, first)]) }), false);
+  assert.equal(isDue(nudge, { ...at, hour: 8 }), false);
+});
+
+test("Claude's reminders aren't lines in the reminders' notification", () => {
+  assert.equal(reminderLine({ ...base, kind: "winddown" }, nothingLogged), null);
+  assert.equal(reminderLine({ ...base, kind: "nudge" }, nothingLogged), null);
 });

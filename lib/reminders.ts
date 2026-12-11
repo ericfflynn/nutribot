@@ -7,7 +7,8 @@ import type { Pool } from "pg";
 import webpush from "web-push";
 import { weekdayOf } from "./dates";
 import { listHabitLogs, listHabits, trackedOn } from "./habits";
-import { buildNotification, isDue, type DayState, type ReminderKind, type ReminderRule } from "./reminder-rules";
+import { CLAUDE_KINDS, buildNotification, isDue, sendKey, type DayState, type ReminderKind, type ReminderRule } from "./reminder-rules";
+import { postNudge, type NudgeKind } from "./nudges";
 
 type Queryable = Pick<Pool, "query">;
 
@@ -210,22 +211,42 @@ export async function pushToDevices(db: Queryable, userName: string, notificatio
   return delivered;
 }
 
+// Claude's reminders due now (wind-down, check-ins): each claimed, written and
+// posted to the chat. Returns the message for the push, or null.
+async function claudeMessage(db: Pool, userName: string, date: string, hour: number, due: ReminderRule[], force: boolean) {
+  for (const reminder of due) {
+    const key = sendKey(reminder, hour);
+    const { rows } = await db.query(
+      `insert into public.reminder_sends (user_name, local_date, kind) values ($1, $2::date, $3) on conflict do nothing returning 1`,
+      [userName, date, key]
+    );
+    if (!rows.length && !force) continue;
+    const text = await postNudge(db, userName, date, reminder.kind as NudgeKind, reminder.message);
+    if (text) return { title: reminder.kind === "winddown" ? "Wind down" : "Checking in", body: text };
+  }
+  return null;
+}
+
 // Sends what's due this hour to each of the user's devices. `localNow` is
 // "YYYY-MM-DDTHH:MM" in APP_TIME_ZONE. Returns what happened, for the cron
-// route's response.
+// route's response. Claude's reminders lead the notification when one is
+// due; the rest fold in under it.
 export async function sendDueReminders(db: Pool, userName: string, localNow: string, force = false) {
   const date = localNow.slice(0, 10);
   const hour = Number(localNow.slice(11, 13));
   const [reminders, sent] = await Promise.all([listReminders(db, userName), remindersSentOn(db, userName, date)]);
   const context = { date, hour, weekday: weekdayOf(date), now: Date.now(), sentToday: new Set(sent.keys()) };
-  const due = force ? reminders.filter((reminder) => reminder.enabled) : reminders.filter((reminder) => isDue(reminder, context));
-  if (!due.length) return { userName, status: "nothing due" };
+  const dueAll = force ? reminders.filter((reminder) => reminder.enabled) : reminders.filter((reminder) => isDue(reminder, context));
+  if (!dueAll.length) return { userName, status: "nothing due" };
+  const claudeDue = dueAll.filter((reminder) => CLAUDE_KINDS.includes(reminder.kind));
+  const due = dueAll.filter((reminder) => !CLAUDE_KINDS.includes(reminder.kind));
 
-  const notification = buildNotification(due, await dayState(db, userName, date));
+  const notification = due.length ? buildNotification(due, await dayState(db, userName, date)) : null;
   // Snoozes that ran out are spent either way; quiet reminders count as sent
   // so a later run in the same hour doesn't re-check them.
   const claimIds = due.map((reminder) => reminder.id);
   const claim = async () => {
+    if (!claimIds.length) return new Set<string>();
     const { rows } = await db.query<{ kind: string }>(
       `
       insert into public.reminder_sends (user_name, local_date, kind)
@@ -241,7 +262,7 @@ export async function sendDueReminders(db: Pool, userName: string, localNow: str
     );
     return new Set(rows.map((row) => row.kind));
   };
-  if (!notification) {
+  if (!notification && !claudeDue.length) {
     await claim();
     return { userName, status: "already done" };
   }
@@ -250,18 +271,32 @@ export async function sendDueReminders(db: Pool, userName: string, localNow: str
 
   // Claim first, so a retried or duplicate job never sends twice. A snoozed
   // reminder was already claimed today, so it may claim nothing new.
-  const claimed = await claim();
+  const claimed = notification ? await claim() : new Set<string>();
   const snoozedDue = due.some((reminder) => reminder.snoozedUntil && Date.parse(reminder.snoozedUntil) <= context.now);
-  if (!claimed.size && !snoozedDue && !force) return { userName, status: "already sent" };
+  const ownDue = notification != null && (claimed.size > 0 || snoozedDue || force);
+  const claude = claudeDue.length ? await claudeMessage(db, userName, date, hour, claudeDue, force) : null;
+  if (!ownDue && !claude) return { userName, status: "already sent" };
 
-  const delivered = await pushToDevices(db, userName, notification);
+  const push = claude
+    ? {
+        title: claude.title,
+        body: [claude.body, ownDue && notification ? `${notification.title}: ${notification.body}` : null].filter(Boolean).join("\n"),
+        url: ownDue && notification ? notification.url : "/chat"
+      }
+    : notification!;
+  const delivered = await pushToDevices(db, userName, push);
   if (!delivered && claimed.size) {
-    // Let the next hourly run try again.
+    // Let the next hourly run try again (Claude's message is already in the chat).
     await db.query(`delete from public.reminder_sends where user_name = $1 and local_date = $2::date and kind = any($3::text[])`, [
       userName,
       date,
       [...claimed]
     ]);
   }
-  return { userName, status: delivered ? "sent" : "failed", devices: delivered, reminders: notification.reminderIds.length };
+  return {
+    userName,
+    status: delivered ? "sent" : "failed",
+    devices: delivered,
+    reminders: (ownDue && notification ? notification.reminderIds.length : 0) + (claude ? 1 : 0)
+  };
 }
