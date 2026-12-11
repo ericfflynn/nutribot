@@ -5397,7 +5397,7 @@ details[open] .journal-preview {
   color: var(--muted);
 }
 
-.missing-pills span.recent {
+.missing-pills span.overdue {
   background: var(--status-low-soft);
   color: var(--status-low-ink);
 }

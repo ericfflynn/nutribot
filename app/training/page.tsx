@@ -41,8 +41,9 @@ export const dynamic = "force-dynamic";
 // A muscle counts as done for the week at this many points: a hit is 3, but
 // 2 (a medium session) is close enough (the owner, Dec 2, 2026).
 const DONE_AT = 2;
-// A muscle worked fewer days ago than this shows red: still recovering.
-const RECOVERING_DAYS = 3;
+// A muscle not worked in this many days (or ever, in the history loaded)
+// shows red: due. Rolling, not the calendar week, so Monday isn't all red.
+const OVERDUE_DAYS = 7;
 // The timeline shows this many days back from today, whatever the week, and
 // pages back by as many.
 const LOOKBACK_DAYS = 7;
@@ -294,8 +295,8 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
 
   // This week's muscles (Dec 9, 2026): every muscle, the one worked longest
   // ago first (never-worked first), each with the days since it was last
-  // worked and no points number. Red is worked under 3 days ago (still
-  // recovering); ✓ has 2 points this week (a medium session, Dec 2, 2026).
+  // worked and no points number. Red is not worked in the last 7 days (Dec 10,
+  // 2026); ✓ has 2 points this week (a medium session, Dec 2, 2026).
   // A muscle hit hard stays on, done, rather than dropping off.
   const muscleWeek = TRACKED_MUSCLES.map((muscle) => ({
     muscle,
@@ -344,16 +345,16 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
         <div className="missing-pills">
           {muscleWeek.map((item) => {
             const done = item.points >= DONE_AT;
-            const recent = item.ago != null && item.ago < RECOVERING_DAYS;
+            const overdue = item.ago == null || item.ago >= OVERDUE_DAYS;
             return (
-              <span key={item.muscle} className={[done ? "done" : null, recent ? "recent" : null].filter(Boolean).join(" ") || undefined}>
-                {item.muscle} <small>{item.ago != null ? lastHitLabel(item.ago) : "not yet"}</small>
+              <span key={item.muscle} className={[done ? "done" : null, overdue ? "overdue" : null].filter(Boolean).join(" ") || undefined}>
+                {item.muscle} <small>{item.ago != null ? lastHitLabel(item.ago) : `${HISTORY_DAYS / 7}w+`}</small>
                 {done ? <strong>✓</strong> : null}
               </span>
             );
           })}
         </div>
-        <p className="footnote">Days since last worked. Red is under 3 days; ✓ has 2 points this week.</p>
+        <p className="footnote">Days since last worked. Red is a week or more; ✓ has 2 points this week.</p>
       </section>
 
 
