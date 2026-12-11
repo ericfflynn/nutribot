@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AppShell, Login } from "../shared-ui";
 import { BodyMap, type MuscleView } from "../body-map";
 import { LabelButton, MergeControls, RestoreButton, WorkoutEditor } from "../training-ui";
@@ -417,12 +418,13 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       <section className="card training-lifts" aria-label="Lifts and goals">
         <div className="card-heading">
           <h2 className="card-title">Lifts & goals</h2>
+          <span className="card-aside">Tap a lift for its progress</span>
         </div>
         {lifts.length ? (
           <ul className="training-lifts-list">
             {lifts.map(({ exercise, best, goals: targets }) => (
               <li key={exercise.id}>
-                <div className="training-lift-head">
+                <Link className="training-lift-head" href={`/training/lifts/${exercise.id}`}>
                   <span>
                     <strong>{exercise.name}</strong>
                     <small>{exercise.primary.join(", ")}</small>
@@ -433,7 +435,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                       {best.estimatedMax && best.estimatedMax > (best.maxLb ?? 0) ? <small>est. max {best.estimatedMax} lb</small> : null}
                     </span>
                   ) : null}
-                </div>
+                </Link>
                 {targets.map((goal) => (
                   <p key={goal.id} className={goal.progress.reached ? "training-lift-goal reached" : "training-lift-goal"}>
                     Goal {goal.label}: {goal.progress.line}

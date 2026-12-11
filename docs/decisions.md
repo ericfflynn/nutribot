@@ -2,6 +2,18 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-12-10
+
+### Lift progress: estimated max against the goal, goals kept over time
+- **Decided:** each lift gets a page: estimated max vs goal on one scale, a chart of each session's estimated max toward a dashed goal line, the last 5 top sets, and the goal history (reached, changed, dropped). Only heavy top sets are logged. Every record has a manual form as well as the chat ([exercises.md](exercises.md#training)).
+- **Why:** the owner couldn't see progression, the 295 squat and 245 bench maxes were hidden behind higher estimates, goals were chat-only, and changing a goal overwrote it.
+- **Instead of:** weight-lifted lines (zigzag with mixed reps), a best-of-4-weeks step line and bars per session (all mocked and turned down); logging every set (waits for live workout mode, on hold).
+
+### Muscle pills: days since worked, red until worked this week
+- **Decided:** Training's muscle card lists every muscle with days since it was last worked and no points number; red until worked this calendar week, a check at 2 points.
+- **Why:** hard-hit muscles dropped off the old "Missing this week" card (feedback 7778554a, 5f07a88c); the owner manages to the week.
+- **Instead of:** red for under 3 days, or for 7+ days rolling.
+
 ## 2026-12-05
 
 ### Training limits are only illness and a bad injury; the rest is advice

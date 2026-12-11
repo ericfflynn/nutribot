@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestOf, checkMeasure, estimatedMax, goalProgress, prsOf, setLine, type TopSetInput } from "@/lib/exercises-core";
+import { bestOf, bestScored, checkMeasure, estimatedMax, goalProgress, meetsGoal, prsOf, scoreOf, sessionScores, setLine, type TopSetInput } from "@/lib/exercises-core";
 import { mergedAliases } from "@/lib/exercises";
 
 const SQUAT = "squat-id";
@@ -71,4 +71,24 @@ test("the best set is the heaviest, with the highest estimated max beside it, an
 
 test("a merge keeps the other exercise's names as aliases, without repeats", () => {
   assert.deepEqual(mergedAliases({ name: "Back Squat", aliases: ["squat"] }, { name: "Squats", aliases: ["Squat", "back squat"] }), ["squat", "Squats"]);
+});
+
+test("a goal is met only by a set actually done: weight, reps and sets", () => {
+  const goal = { weightLb: 225, reps: 5, sets: 1, seconds: null };
+  assert.equal(meetsGoal(goal, { weightLb: 225, reps: 5, sets: 1, seconds: null }), true);
+  assert.equal(meetsGoal(goal, { weightLb: 235, reps: 6, sets: 1, seconds: null }), true);
+  assert.equal(meetsGoal(goal, { weightLb: 245, reps: 1, sets: 1, seconds: null }), false);
+  assert.equal(meetsGoal({ ...goal, sets: 3 }, { weightLb: 225, reps: 5, sets: 2, seconds: null }), false);
+  assert.equal(meetsGoal({ weightLb: null, reps: null, sets: 3, seconds: 30 }, { weightLb: null, reps: null, sets: 3, seconds: 45 }), true);
+});
+
+test("the lift page scores sets by estimated max, and charts each day's best", () => {
+  assert.equal(scoreOf({ weightLb: 225, reps: 5, seconds: null }), 263);
+  assert.equal(scoreOf({ weightLb: null, reps: null, seconds: 60 }), 60);
+  const bench = [set("2026-12-06", "bench", 245, 1), set("2026-12-06", "bench", 190, 9), set("2026-12-13", "bench", 205, 6)];
+  assert.deepEqual(
+    sessionScores(bench).map((point) => [point.date, point.value]),
+    [["2026-12-06", 247], ["2026-12-13", 246]]
+  );
+  assert.equal(bestScored(bench)?.set.weightLb, 190);
 });

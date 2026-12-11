@@ -39,13 +39,16 @@ Worked out by code (`prsOf`, `goalProgress`, `bestOf`):
 - **Most weight for N reps:** heavier than any earlier set with at least N reps.
 - **Estimated max:** Epley, weight × (1 + reps / 30), only for 1-10 reps.
 - **Longest hold:** longer than any earlier hold with at least as many sets. **Most reps:** for bodyweight.
-- A goal is reached when a top set has at least its weight, reps and sets (or its seconds at its sets); otherwise its progress is the closest set, by estimated max for weighted goals.
+- A goal is reached when a top set has at least its weight, reps and sets (or its seconds at its sets) (`meetsGoal`); otherwise its progress is the closest set, by estimated max for weighted goals. An estimated max never reaches a goal.
+- **Goal history (December 10, 2026):** a goal is `active`, `reached`, `replaced` or `dropped`, with `resolved_at` the day it closed. Saving a top set (chat or form) marks any goal it meets reached (`closeReachedGoals`); changing a goal closes the old one as replaced and starts a new row, so every target is kept. The chat's `draft_top_set` result names the goals a set `reaches`.
 
 The first top set of an exercise isn't a PR.
 
 ## Training
 
-The **Lifts & goals** card, at the bottom of Training (under Last 7 days): each exercise with a top set or a goal, latest logged first, with its main muscles, best set and estimated max, and each goal's progress.
+The **Lifts & goals** card, at the bottom of Training (under Last 7 days): each exercise with a top set or a goal, latest logged first, with its main muscles, its max (heaviest set) with the estimated max beside it when higher, and each active goal's progress. Tapping a lift opens its page.
+
+**The lift page** (`/training/lifts/[id]`, December 10, 2026, mocked on the "Lift page" design canvas): the estimated max (or best hold or reps) against the goal, both on the same scale, each with the set it comes from ("247, 190 × 9 vs 263, 225 × 5") and a progress bar; a chart with a dot per session (its best top set's score, `sessionScores`) joined by a thin line, and the active goal as one dashed line; the last 5 top sets (all with "Show all"), each tap-to-edit or delete; and every goal with its dates and how it ended. **Log top set** and **Set a goal / Edit goal** open forms (`app/lift-ui.tsx`, server actions `saveTopSetAction`, `deleteTopSetAction`, `saveLiftGoalAction`): every record has a manual way in, not only the chat. Top sets are heavy attempts chasing a number, not every set.
 
 ## Later
 

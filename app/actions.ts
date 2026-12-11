@@ -32,7 +32,19 @@ import { normalizeTags } from "@/lib/journal-tags";
 import { saveFeedback } from "@/lib/feedback";
 import { getProfileVersion, saveProfileSection } from "@/lib/profile";
 import { PROFILE_SECTIONS, SECTION_INFO, wordCount } from "@/lib/profile-core";
-import { saveExerciseDraft, saveExerciseGoalDraft, saveTopSetDraft } from "@/lib/exercises";
+import {
+  checkMeasure,
+  listExerciseGoals,
+  listExercises,
+  listTopSets,
+  prsOf,
+  saveExerciseDraft,
+  saveExerciseGoal,
+  saveExerciseGoalDraft,
+  saveTopSet,
+  saveTopSetDraft,
+  setLine
+} from "@/lib/exercises";
 import { saveAilmentDraft, saveAilmentReports, saveFeelingFine } from "@/lib/ailments";
 import {
   deletePushSubscription,
@@ -1067,4 +1079,118 @@ export async function updateJournalEntryAction(
   revalidatePath("/habits");
   refreshBodyLater(user.name, null);
   return { ok: true };
+}
+
+// ---------- Lifts (Training's lift page, Dec 10, 2026) ----------
+// The same records the chat drafts, entered by hand: every kind of data has a
+// manual way in, never the chat alone (the owner, Dec 10, 2026).
+
+const liftAmounts = z.object({
+  weightLb: z.number().positive().max(2000).nullable(),
+  reps: z.number().int().min(1).max(100).nullable(),
+  sets: z.number().int().min(1).max(20),
+  seconds: z.number().int().min(1).max(3600).nullable()
+});
+const topSetInput = liftAmounts.extend({ date: z.string(), note: z.string().max(200).nullable() });
+const uuid = z.string().uuid();
+
+async function ownExercise(userName: string, exerciseId: string) {
+  const db = getPool();
+  if (!db || !uuid.safeParse(exerciseId).success) return null;
+  const exercise = (await listExercises(db, userName)).find((item) => item.id === exerciseId);
+  return exercise ? { db, exercise } : null;
+}
+
+function revalidateLift(exerciseId: string) {
+  revalidatePath("/training");
+  revalidatePath(`/training/lifts/${exerciseId}`);
+}
+
+// Logs or changes a top set. Returns the PRs it sets and the goals it reaches.
+export async function saveTopSetAction(
+  exerciseId: string,
+  topSetId: string | null,
+  input: z.infer<typeof topSetInput>
+): Promise<{ ok: boolean; error?: string; prs?: string[]; reached?: string[] }> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "Log in again." };
+  const own = await ownExercise(user.name, exerciseId);
+  if (!own) return { ok: false, error: "That lift no longer exists." };
+  const parsed = topSetInput.safeParse(input);
+  if (!parsed.success || !isValidLocalDate(parsed.data.date) || parsed.data.date > todayLocalDate()) {
+    return { ok: false, error: "Check the date and numbers." };
+  }
+  if (topSetId && !uuid.safeParse(topSetId).success) return { ok: false, error: "That top set no longer exists." };
+  const shape = checkMeasure(own.exercise.measure, parsed.data);
+  if (shape) return { ok: false, error: shape };
+  const set = { ...parsed.data, note: parsed.data.note?.trim() || null };
+  const history = (await listTopSets(own.db, user.name, exerciseId)).filter((item) => item.id !== topSetId);
+  const prs = prsOf({ ...set, exerciseId }, history);
+  try {
+    const { reached } = await saveTopSet(own.db, user.name, { exercise_id: exerciseId, new_exercise: null, set, edits: topSetId, remove: false });
+    revalidateLift(exerciseId);
+    return { ok: true, prs, reached: reached.map((goal) => setLine(goal)) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+export async function deleteTopSetAction(exerciseId: string, topSetId: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "Log in again." };
+  const own = await ownExercise(user.name, exerciseId);
+  if (!own || !uuid.safeParse(topSetId).success) return { ok: false, error: "That top set no longer exists." };
+  try {
+    await saveTopSet(own.db, user.name, {
+      exercise_id: exerciseId,
+      new_exercise: null,
+      set: { date: todayLocalDate(), weightLb: null, reps: null, sets: 1, seconds: null, note: null },
+      edits: topSetId,
+      remove: true
+    });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't delete that." };
+  }
+  revalidateLift(exerciseId);
+  return { ok: true };
+}
+
+// Sets, changes (keeping the old one in the history) or drops a lift's goal.
+export async function saveLiftGoalAction(
+  exerciseId: string,
+  goalId: string | null,
+  input: z.infer<typeof liftAmounts> | "drop"
+): Promise<{ ok: boolean; error?: string; reached?: boolean }> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: "Log in again." };
+  const own = await ownExercise(user.name, exerciseId);
+  if (!own) return { ok: false, error: "That lift no longer exists." };
+  if (goalId) {
+    const goals = await listExerciseGoals(own.db, user.name, true);
+    if (!goals.some((goal) => goal.id === goalId && goal.exerciseId === exerciseId)) return { ok: false, error: "That goal no longer exists." };
+  }
+  if (input === "drop") {
+    if (!goalId) return { ok: false, error: "No goal to drop." };
+    await saveExerciseGoal(own.db, user.name, {
+      exercise_id: exerciseId,
+      new_exercise: null,
+      goal_id: goalId,
+      goal: { weightLb: null, reps: null, sets: 1, seconds: null },
+      status: "dropped"
+    });
+    revalidateLift(exerciseId);
+    return { ok: true };
+  }
+  const parsed = liftAmounts.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Check the numbers." };
+  const shape = checkMeasure(own.exercise.measure, parsed.data);
+  if (shape) return { ok: false, error: shape };
+  try {
+    const id = await saveExerciseGoal(own.db, user.name, { exercise_id: exerciseId, new_exercise: null, goal_id: goalId, goal: parsed.data, status: "active" });
+    const saved = (await listExerciseGoals(own.db, user.name, true)).find((goal) => goal.id === id);
+    revalidateLift(exerciseId);
+    return { ok: true, reached: saved?.status === "reached" };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
 }

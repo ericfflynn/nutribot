@@ -894,3 +894,123 @@ export function VitalsChart({ days, panels, label }: { days: string[]; panels: V
     </ChartFrame>
   );
 }
+
+// A lift's progress (Training's lift page, Dec 10, 2026): one dot per
+// session, its best top set's score (estimated max, hold seconds or reps),
+// joined by a thin line, with the active goal as a dashed line. Dates are
+// placed by time, so gaps between sessions show as gaps.
+export type LiftPoint = { date: string; value: number; set: string };
+
+const LIFT_COLOR = "#13855b";
+const LIFT_INK = "#1c1c1e";
+
+export function LiftChart({ points, goal, unit, label }: { points: LiftPoint[]; goal: number | null; unit: string; label: string }) {
+  const [active, setActive] = useState<number | null>(null);
+  if (!points.length) {
+    return <p className="muted chart-empty">Log a top set to start the chart.</p>;
+  }
+  const values = [...points.map((point) => point.value), ...(goal != null ? [goal] : [])];
+  const { lo, hi, ticks } = niceDomain(Math.min(...values), Math.max(...values));
+  const time = (date: string) => Date.parse(`${date}T00:00:00Z`);
+  const first = time(points[0].date);
+  const span = time(points[points.length - 1].date) - first;
+  const shown = active == null ? null : points[active];
+
+  function onKeyDown(event: KeyboardEvent<SVGSVGElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.key === "ArrowLeft" ? -1 : 1;
+    setActive((current) => Math.min(points.length - 1, Math.max(0, (current ?? points.length - 1) + step)));
+  }
+
+  return (
+    <ChartFrame label={label}>
+      {(width) => {
+        const margin = { ...MARGIN, right: 18 };
+        const plotWidth = width - margin.left - margin.right;
+        const plotHeight = HEIGHT - margin.top - margin.bottom;
+        const x = (date: string) => margin.left + (span ? ((time(date) - first) / span) * plotWidth : plotWidth / 2);
+        const y = (value: number) => margin.top + plotHeight - ((value - lo) / (hi - lo)) * plotHeight;
+        const xLabels = points.length > 1 ? [points[0], points[points.length - 1]] : [points[0]];
+        return (
+          <>
+            <svg
+              width={width}
+              height={HEIGHT}
+              tabIndex={0}
+              onKeyDown={onKeyDown}
+              onBlur={() => setActive(null)}
+              onPointerMove={(event) => {
+                const left = event.clientX - event.currentTarget.getBoundingClientRect().left;
+                let nearest = 0;
+                points.forEach((point, index) => {
+                  if (Math.abs(x(point.date) - left) < Math.abs(x(points[nearest].date) - left)) nearest = index;
+                });
+                setActive(nearest);
+              }}
+              onPointerLeave={() => setActive(null)}
+            >
+              <g className="chart-axes" aria-hidden="true">
+                {ticks.map((tick) => (
+                  <g key={tick}>
+                    <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} className="chart-grid" />
+                    <text x={margin.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="chart-tick">
+                      {tickFormat.format(tick)}
+                    </text>
+                  </g>
+                ))}
+                {xLabels.map((point, index) => (
+                  <text
+                    key={point.date}
+                    x={x(point.date)}
+                    y={HEIGHT - 6}
+                    textAnchor={xLabels.length === 1 ? "middle" : index === 0 ? "start" : "end"}
+                    className="chart-tick"
+                  >
+                    {formatDay(point.date)}
+                  </text>
+                ))}
+              </g>
+              {goal != null ? (
+                <g>
+                  <line x1={margin.left} x2={width - margin.right} y1={y(goal)} y2={y(goal)} stroke={LIFT_INK} strokeWidth={1.5} strokeDasharray="6 4" />
+                  <text x={width - margin.right} y={y(goal) - 6} textAnchor="end" className="lift-chart-goal">
+                    Goal
+                  </text>
+                </g>
+              ) : null}
+              {points.length > 1 ? (
+                <polyline
+                  points={points.map((point) => `${x(point.date)},${y(point.value)}`).join(" ")}
+                  fill="none"
+                  stroke={LIFT_COLOR}
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                />
+              ) : null}
+              {points.map((point, index) => (
+                <circle
+                  key={point.date}
+                  cx={x(point.date)}
+                  cy={y(point.value)}
+                  r={index === active ? 5 : 4}
+                  fill={index === active ? LIFT_COLOR : SURFACE}
+                  stroke={LIFT_COLOR}
+                  strokeWidth={2}
+                />
+              ))}
+            </svg>
+            {shown ? (
+              <Tooltip
+                x={x(shown.date)}
+                width={width}
+                title={formatDay(shown.date, true)}
+                rows={[{ color: LIFT_COLOR, label: shown.set, value: `${tickFormat.format(shown.value)}${unit}` }]}
+              />
+            ) : null}
+          </>
+        );
+      }}
+    </ChartFrame>
+  );
+}

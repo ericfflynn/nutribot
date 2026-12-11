@@ -38,6 +38,12 @@ export type TopSet = {
 
 export type TopSetInput = Omit<TopSet, "id">;
 
+// A goal's life (Dec 10, 2026): active until a top set meets it (reached),
+// it's changed (replaced by a new goal) or given up (dropped). Closed goals
+// are kept, so the lift page shows how goals moved with progress.
+export const GOAL_STATUSES = ["active", "reached", "replaced", "dropped"] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
 // A target for one exercise: weight × reps, bodyweight reps, or a hold.
 export type ExerciseGoal = {
   id: string;
@@ -46,11 +52,12 @@ export type ExerciseGoal = {
   reps: number | null;
   sets: number;
   seconds: number | null;
-  status: "active" | "dropped";
+  status: GoalStatus;
   createdAt: string; // local date
+  resolvedAt: string | null; // local date it was reached, replaced or dropped
 };
 
-export type ExerciseGoalInput = Omit<ExerciseGoal, "id" | "status" | "createdAt">;
+export type ExerciseGoalInput = Omit<ExerciseGoal, "id" | "status" | "createdAt" | "resolvedAt">;
 
 // The shape of a set or goal for its exercise's measure; null when it fits.
 export function checkMeasure(measure: ExerciseMeasure, value: { weightLb: number | null; reps: number | null; seconds: number | null }) {
@@ -127,7 +134,7 @@ export function goalProgress(goal: ExerciseGoalInput, history: readonly TopSetIn
     return { reached: false, line: `best ${setLine(best)} (${best.date}), ${(goal.reps ?? 0) - best.reps!} reps to go` };
   }
   const sets = logs.filter((item) => item.weightLb != null && item.reps != null);
-  const done = sets.find((item) => item.weightLb! >= goal.weightLb! && item.reps! >= (goal.reps ?? 1) && item.sets >= goal.sets);
+  const done = sets.find((item) => meetsGoal(goal, item));
   if (done) return { reached: true, line: `reached: ${setLine(done)} on ${done.date}` };
   const goalMax = estimatedMax(goal.weightLb, goal.reps);
   const best = [...sets].sort((a, b) => (estimatedMax(b.weightLb, b.reps) ?? 0) - (estimatedMax(a.weightLb, a.reps) ?? 0))[0] ?? null;
@@ -157,4 +164,45 @@ export function bestOf(history: readonly TopSetInput[]): ExerciseBest | null {
   const score = (item: TopSetInput) => item.seconds ?? item.reps ?? 0;
   const best = [...history].sort((a, b) => score(b) - score(a) || a.date.localeCompare(b.date))[0];
   return { line: setLine(best), date: best.date, maxLb: null, estimatedMax: null };
+}
+
+// Whether a set meets a goal: at least the goal's weight, reps (or seconds)
+// and sets. An estimated max never counts; only a set actually done.
+export function meetsGoal(goal: Omit<ExerciseGoalInput, "exerciseId">, set: Omit<TopSetInput, "exerciseId" | "date" | "note">) {
+  if (set.sets < goal.sets) return false;
+  if (goal.weightLb != null && (set.weightLb == null || set.weightLb < goal.weightLb)) return false;
+  if (goal.seconds != null) return set.seconds != null && set.seconds >= goal.seconds;
+  return set.reps != null && set.reps >= (goal.reps ?? 1);
+}
+
+// The one number a set or goal is compared by on the lift page: the
+// estimated max for weighted work (null past 10 reps), seconds for a hold,
+// reps for bodyweight work.
+export function scoreOf(item: { weightLb: number | null; reps: number | null; seconds: number | null }): number | null {
+  if (item.seconds != null) return item.seconds;
+  if (item.weightLb != null) return estimatedMax(item.weightLb, item.reps);
+  return item.reps;
+}
+
+// Each day's best top set by score, oldest first: the lift page's chart.
+export function sessionScores<T extends TopSetInput>(history: readonly T[]): { date: string; value: number; set: T }[] {
+  const byDate = new Map<string, { date: string; value: number; set: T }>();
+  for (const item of history) {
+    const value = scoreOf(item);
+    if (value == null) continue;
+    const current = byDate.get(item.date);
+    if (!current || value > current.value) byDate.set(item.date, { date: item.date, value, set: item });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// The set with the best score so far (ties go to the earlier one).
+export function bestScored<T extends TopSetInput>(history: readonly T[]): { value: number; set: T } | null {
+  let best: { value: number; set: T } | null = null;
+  for (const item of history) {
+    const value = scoreOf(item);
+    if (value == null) continue;
+    if (!best || value > best.value || (value === best.value && item.date < best.set.date)) best = { value, set: item };
+  }
+  return best;
 }

@@ -6052,3 +6052,272 @@ details[open] .journal-preview {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Lifts & goals rows open the lift's page */
+a.training-lift-head {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A lift's page (Dec 10, 2026): estimated max vs goal, the chart, top sets, goals */
+.lift-back {
+  color: var(--accent);
+  font-size: 17px;
+  text-decoration: none;
+}
+
+.lift-muscles {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.lift-summary {
+  gap: 12px;
+}
+
+.lift-versus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+}
+
+.lift-versus > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.lift-versus > div:only-child {
+  grid-column: 1 / -1;
+}
+
+.lift-versus span,
+.lift-versus small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lift-versus strong {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lift-versus .lift-vs {
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+.lift-summary .accent,
+.lift-list .accent {
+  color: var(--accent);
+}
+
+.lift-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lift-progress > div {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.lift-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.lift-progress small {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lift-chart-goal {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lift-summary .footnote,
+.lift-list .footnote {
+  margin: 0;
+}
+
+.lift-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.lift-action-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lift-message {
+  margin: 0;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lift-form {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.lift-form h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.lift-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  border-bottom: 0.5px solid var(--line);
+  font-size: 16px;
+}
+
+.lift-field > input {
+  width: 170px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.lift-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lift-stepper button {
+  width: 44px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.lift-stepper input {
+  width: 64px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lift-stepper small {
+  width: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lift-form-preview {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.lift-form-preview.better {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lift-form .footnote {
+  margin: 0;
+}
+
+.lift-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lift-danger {
+  color: var(--bad);
+}
+
+.lift-list ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lift-list li + li {
+  border-top: 0.5px solid var(--line);
+}
+
+.lift-list-title {
+  margin: 0;
+  font-size: 17px;
+}
+
+.lift-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+.lift-row > span {
+  display: grid;
+  gap: 2px;
+}
+
+.lift-row strong {
+  font-size: 15px;
+}
+
+.lift-row small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lift-row small.accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lift-more {
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.lift-about {
+  margin: 0 4px;
+}

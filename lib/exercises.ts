@@ -9,6 +9,7 @@ import {
   bestOf,
   checkMeasure,
   goalProgress,
+  meetsGoal,
   prsOf,
   setLine,
   type Exercise,
@@ -52,6 +53,7 @@ export type TopSetDraft = {
   edits: string | null; // a saved top set this replaces
   remove: boolean; // delete the saved top set in `edits`
   prs: string[];
+  reaches?: string[]; // goals this set meets, reached when it's saved
   saved_id: string | null;
   discarded?: boolean;
 };
@@ -77,8 +79,12 @@ const EXERCISE_SELECT = `id::text, name, aliases, measure, primary_muscles as "p
   notes, status, merged_into::text as "mergedInto"`;
 const SET_SELECT = `id::text, exercise_id::text as "exerciseId", to_char(entry_date, 'YYYY-MM-DD') as date,
   weight_lb::float as "weightLb", reps, sets, seconds, note`;
+// Goal dates are local calendar days. The zone is inlined (checked to be a
+// plain zone name) because GOAL_SELECT is shared by queries with their own params.
+const ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(process.env.APP_TIME_ZONE ?? "") ? process.env.APP_TIME_ZONE! : "America/New_York";
 const GOAL_SELECT = `id::text, exercise_id::text as "exerciseId", weight_lb::float as "weightLb", reps, sets, seconds, status,
-  to_char(created_at, 'YYYY-MM-DD') as "createdAt"`;
+  to_char(created_at at time zone '${ZONE}', 'YYYY-MM-DD') as "createdAt",
+  to_char(resolved_at at time zone '${ZONE}', 'YYYY-MM-DD') as "resolvedAt"`;
 
 export async function listExercises(db: Queryable, userName: string, includeArchived = false) {
   const { rows } = await db.query<Exercise>(
@@ -96,12 +102,31 @@ export async function listTopSets(db: Queryable, userName: string, exerciseId: s
   return rows;
 }
 
-export async function listExerciseGoals(db: Queryable, userName: string, includeDropped = false) {
+// Active goals, or with `includeClosed` every goal (reached, replaced and
+// dropped too), oldest first.
+export async function listExerciseGoals(db: Queryable, userName: string, includeClosed = false) {
   const { rows } = await db.query<ExerciseGoal>(
     `select ${GOAL_SELECT} from public.exercise_goals where user_name = $1 and ($2 or status = 'active') order by created_at`,
-    [userName, includeDropped]
+    [userName, includeClosed]
   );
   return rows;
+}
+
+// Marks an exercise's active goals reached once a top set meets them, and
+// returns those. Runs after every top set is saved, from the chat or the form.
+export async function closeReachedGoals(db: Queryable, userName: string, exerciseId: string) {
+  const [goals, sets] = await Promise.all([
+    listExerciseGoals(db, userName).then((rows) => rows.filter((goal) => goal.exerciseId === exerciseId)),
+    listTopSets(db, userName, exerciseId)
+  ]);
+  const reached = goals.filter((goal) => sets.some((set) => meetsGoal(goal, set)));
+  for (const goal of reached) {
+    await db.query(`update public.exercise_goals set status = 'reached', resolved_at = now() where id = $1::uuid and user_name = $2 and status = 'active'`, [
+      goal.id,
+      userName
+    ]);
+  }
+  return reached;
 }
 
 async function insertExercise(db: Queryable, userName: string, fields: ExerciseFields) {
@@ -193,19 +218,26 @@ export function mergedAliases(into: Pick<Exercise, "name" | "aliases">, from: Pi
   });
 }
 
-export async function saveTopSetDraft(db: Queryable, userName: string, draft: TopSetDraft) {
+// Saves a top set (new, changed or removed) and marks any goal it meets
+// reached. Returns its id and the goals it reached.
+export async function saveTopSet(db: Queryable, userName: string, draft: Pick<TopSetDraft, "exercise_id" | "new_exercise" | "set" | "edits" | "remove">) {
   if (draft.edits) {
-    const { rowCount } = draft.remove
-      ? await db.query(`delete from public.top_sets where id = $1::uuid and user_name = $2`, [draft.edits, userName])
-      : await db.query(
+    const { rows } = draft.remove
+      ? await db.query<{ exercise_id: string }>(`delete from public.top_sets where id = $1::uuid and user_name = $2 returning exercise_id::text`, [
+          draft.edits,
+          userName
+        ])
+      : await db.query<{ exercise_id: string }>(
           `
           update public.top_sets set entry_date = $3::date, weight_lb = $4, reps = $5, sets = $6, seconds = $7, note = $8
           where id = $1::uuid and user_name = $2
+          returning exercise_id::text
           `,
           [draft.edits, userName, draft.set.date, draft.set.weightLb, draft.set.reps, draft.set.sets, draft.set.seconds, draft.set.note]
         );
-    if (!rowCount) throw new Error("That top set no longer exists.");
-    return draft.edits;
+    if (!rows.length) throw new Error("That top set no longer exists.");
+    const reached = draft.remove ? [] : await closeReachedGoals(db, userName, rows[0].exercise_id);
+    return { id: draft.edits, reached };
   }
   const exerciseId = await ensureExercise(db, userName, draft.exercise_id, draft.new_exercise);
   const { rows } = await db.query<{ id: string }>(
@@ -216,24 +248,50 @@ export async function saveTopSetDraft(db: Queryable, userName: string, draft: To
     `,
     [userName, exerciseId, draft.set.date, draft.set.weightLb, draft.set.reps, draft.set.sets, draft.set.seconds, draft.set.note]
   );
-  return rows[0].id;
+  return { id: rows[0].id, reached: await closeReachedGoals(db, userName, exerciseId) };
 }
 
-export async function saveExerciseGoalDraft(db: Queryable, userName: string, draft: ExerciseGoalDraft) {
+export async function saveTopSetDraft(db: Queryable, userName: string, draft: TopSetDraft) {
+  return (await saveTopSet(db, userName, draft)).id;
+}
+
+// Saves a goal. A change closes the old goal as replaced and starts a new
+// one, so the history keeps every target; dropping closes it. A goal that a
+// logged top set already meets is reached at once. Returns the goal's id.
+export async function saveExerciseGoal(
+  db: Queryable,
+  userName: string,
+  draft: Pick<ExerciseGoalDraft, "exercise_id" | "new_exercise" | "goal_id" | "goal" | "status">
+) {
+  let exerciseId: string;
   if (draft.goal_id) {
-    const { rowCount } = await db.query(
-      `
-      update public.exercise_goals
-      set weight_lb = $3, reps = $4, sets = $5, seconds = $6, status = $7,
-        resolved_at = case when $7 = 'dropped' then coalesce(resolved_at, now()) else null end
-      where id = $1::uuid and user_name = $2
-      `,
-      [draft.goal_id, userName, draft.goal.weightLb, draft.goal.reps, draft.goal.sets, draft.goal.seconds, draft.status]
-    );
-    if (!rowCount) throw new Error("That goal no longer exists.");
-    return draft.goal_id;
+    const { rows } = await db.query<ExerciseGoal>(`select ${GOAL_SELECT} from public.exercise_goals where id = $1::uuid and user_name = $2`, [
+      draft.goal_id,
+      userName
+    ]);
+    const current = rows[0];
+    if (!current) throw new Error("That goal no longer exists.");
+    if (draft.status === "dropped") {
+      await db.query(`update public.exercise_goals set status = 'dropped', resolved_at = coalesce(resolved_at, now()) where id = $1::uuid and user_name = $2`, [
+        draft.goal_id,
+        userName
+      ]);
+      return draft.goal_id;
+    }
+    const same =
+      current.status === "active" &&
+      current.weightLb === draft.goal.weightLb &&
+      current.reps === draft.goal.reps &&
+      current.sets === draft.goal.sets &&
+      current.seconds === draft.goal.seconds;
+    if (same) return draft.goal_id;
+    if (current.status === "active") {
+      await db.query(`update public.exercise_goals set status = 'replaced', resolved_at = now() where id = $1::uuid and user_name = $2`, [draft.goal_id, userName]);
+    }
+    exerciseId = current.exerciseId;
+  } else {
+    exerciseId = await ensureExercise(db, userName, draft.exercise_id, draft.new_exercise);
   }
-  const exerciseId = await ensureExercise(db, userName, draft.exercise_id, draft.new_exercise);
   const { rows } = await db.query<{ id: string }>(
     `
     insert into public.exercise_goals (user_name, exercise_id, weight_lb, reps, sets, seconds)
@@ -242,7 +300,12 @@ export async function saveExerciseGoalDraft(db: Queryable, userName: string, dra
     `,
     [userName, exerciseId, draft.goal.weightLb, draft.goal.reps, draft.goal.sets, draft.goal.seconds]
   );
+  await closeReachedGoals(db, userName, exerciseId);
   return rows[0].id;
+}
+
+export async function saveExerciseGoalDraft(db: Queryable, userName: string, draft: ExerciseGoalDraft) {
+  return saveExerciseGoal(db, userName, draft);
 }
 
 // ---------- Chat tools ----------
@@ -253,7 +316,7 @@ export const EXERCISE_PROMPT = `## Exercises, top sets and goals
 - The exercise list (list_exercises) is the source of truth for their lifts and holds: each has a name, other names they use (aliases), how it's measured (weight_reps, reps for bodyweight, hold for timed), and its main and secondary muscles by the body map's names. You manage it with draft_exercise: create, update (the whole exercise), merge (two entries for the same lift: the one merged away moves its top sets and goals over and becomes an alias) and delete (archived when it has history). Each is a card they save.
 - Before logging anything, call list_exercises and match what they said to an entry by name or alias ("squats" is Back Squat). Ask only when it's truly unclear (front or back squat?). When it's new, pass new_exercise on the top set or goal (name in plain title case, measure, muscles) and it's created when they save; don't make a separate exercise card for it.
 - Top sets: when they mention a notable set, a PR or a timed hold ("hit 275x3 on squat", "3 dead hangs of 30 seconds"), call draft_top_set, one per exercise, with sets counting the sets done at that weight and reps. Only what they say they did; never every set of a workout unless they list them. The result says whether it's a PR; mention it briefly when it is. The workout session itself is still draft_workout when they're logging it. To fix or remove a saved one, draft_top_set with edits (and remove) set to its id from list_exercises.
-- Goals: when they want to reach a number on an exercise ("squat 300", "3 dead hangs of 30 seconds"), call draft_exercise_goal. To change one, or drop it when they give it up, pass goal_id. A goal is reached when a top set matches it; the app works that out. Weight goals stay memories.
+- Goals: when they want to reach a number on an exercise ("squat 300", "3 dead hangs of 30 seconds"), call draft_exercise_goal. To change one, or drop it when they give it up, pass goal_id. A goal is reached when a top set meets it; the app marks it then, and the draft_top_set result's reaches names it: tell them they hit it and ask what's next. Changing a goal keeps the old one in its history. Body-weight targets aren't exercise goals; they belong in the profile.
 - Muscles for an exercise are where it's felt and what it trains, as a coach would list them: main muscles first (Back Squat: Quads and Glutes; Hamstrings, Lower Back and Adductors secondary). Muscle points for the week still come from the logged workout, not from top sets.`;
 
 const muscle = z.enum(TRACKED_MUSCLES as unknown as [TrackedMuscle, ...TrackedMuscle[]]);
@@ -433,6 +496,10 @@ export function exerciseTools(context: {
       const set = { date: checked.date, weightLb: args.weight_lb, reps: args.reps, sets: args.sets, seconds: args.seconds, note: args.note?.trim() || null };
       const history = found.exercise ? (await listTopSets(db, userName, found.exercise.id)).filter((item) => item.id !== args.edits) : [];
       const prs = args.remove || !found.exercise ? [] : prsOf({ ...set, exerciseId: found.exercise.id }, history);
+      const reaches =
+        args.remove || !found.exercise
+          ? []
+          : (await listExerciseGoals(db, userName)).filter((goal) => goal.exerciseId === found.exercise!.id && meetsGoal(goal, set)).map((goal) => setLine(goal));
       putDraft({
         type: "top_set",
         id: slot.id,
@@ -443,12 +510,14 @@ export function exerciseTools(context: {
         edits: args.edits,
         remove: args.remove,
         prs,
+        reaches,
         saved_id: null
       });
       return text({
         draft_id: slot.id,
         set: setLine(set),
         pr: prs.length ? prs : null,
+        reaches: reaches.length ? reaches : null,
         ...(history.length ? {} : { note: "The first top set for this exercise, so nothing to compare with yet." })
       });
     }

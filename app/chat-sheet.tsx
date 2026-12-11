@@ -457,6 +457,7 @@ function TopSetCard({ draft, ...handlers }: { draft: TopSetDraft } & DraftHandle
         {draft.exercise_name} · {setLine(draft.set)}
       </p>
       {draft.prs.length ? <p className="draft-body">New best: {draft.prs.join(", ")}</p> : null}
+      {draft.reaches?.length ? <p className="draft-body">Reaches your goal: {draft.reaches.join(", ")}</p> : null}
       {draft.new_exercise ? <p className="draft-body">New exercise: {exerciseMuscles(draft.new_exercise)}</p> : null}
       <p className="draft-edit-note">
         {draft.set.date}
