@@ -24,6 +24,9 @@ import { loadBodySources } from "./body-state/load";
 
 export type NudgeKind = "winddown" | "nudge";
 
+// A check-in holds off (and is retried next hour) while they're mid-chat:
+// they've written in the last this-many minutes.
+const MID_CHAT_MINUTES = 30;
 // How far back a check-in looks at earlier ones and the answers they got.
 const LOOKBACK_DAYS = 14;
 const MAX_LENGTH = 500;
@@ -103,9 +106,16 @@ async function context(db: Pool, userName: string, date: string, kind: NudgeKind
     kind === "nudge" ? loggingState(db, userName, date) : ""
   ]);
   const state = buildBodyState(sources, date);
-  const today = await listMessages(db, userName, conversationId, 16);
+  const [today, { rows: recent }] = await Promise.all([
+    listMessages(db, userName, conversationId, 16),
+    db.query(
+      `select 1 from public.chat_messages where user_name = $1 and role = 'user' and created_at > now() - make_interval(mins => $2) limit 1`,
+      [userName, MID_CHAT_MINUTES]
+    )
+  ]);
   return {
     conversationId,
+    midChat: recent.length > 0,
     prompt: [
       `Now: ${localDateTime()} (local).`,
       describeProfile(profile, date),
@@ -125,8 +135,11 @@ async function context(db: Pool, userName: string, date: string, kind: NudgeKind
 // Claude's message for a wind-down or check-in, or null when a check-in
 // isn't worth sending. `guidance` is the reminder's optional message: the
 // owner's note on what to focus on.
-export async function writeNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null) {
-  const { conversationId, prompt } = await context(db, userName, date, kind);
+export async function writeNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null, options: { ignoreMidChat?: boolean } = {}) {
+  const { conversationId, midChat, prompt } = await context(db, userName, date, kind);
+  if (kind === "nudge" && midChat && !options.ignoreMidChat) {
+    return { conversationId, text: null, skipped: "they're mid-chat", wait: true };
+  }
   const run = await runClaude({
     system: `${VOICE}\n\n${kind === "winddown" ? WIND_DOWN : CHECK_IN}${guidance ? `\n\nTheir note for this reminder: ${guidance}` : ""}`,
     prompt,
@@ -135,25 +148,26 @@ export async function writeNudge(db: Pool, userName: string, date: string, kind:
   });
   const text = run.text.trim().replace(/^["“]|["”]$/g, "").trim();
   if (!text || text.startsWith(SKIP)) {
-    return { conversationId, text: kind === "winddown" ? WIND_DOWN_FALLBACK : null, skipped: "Claude found nothing worth sending" };
+    return { conversationId, text: kind === "winddown" ? WIND_DOWN_FALLBACK : null, skipped: "Claude found nothing worth sending", wait: false };
   }
-  return { conversationId, text: text.slice(0, MAX_LENGTH), skipped: null };
+  return { conversationId, text: text.slice(0, MAX_LENGTH), skipped: null, wait: false };
 }
 
 // Writes the message and posts it as the chat's next message. Returns its text
-// for the push, or null when there's nothing to send. A wind-down falls back to
-// plain text when Claude fails; a check-in is just skipped.
+// for the push (null when there's nothing to send), and `wait` when a check-in
+// held off because they're mid-chat and should be tried again next hour. A
+// wind-down falls back to plain text when Claude fails; a check-in is skipped.
 export async function postNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null) {
   const messageKind = kind === "winddown" ? "winddown" : "checkin";
   try {
-    const { conversationId, text } = await writeNudge(db, userName, date, kind, guidance);
-    if (!text) return null;
+    const { conversationId, text, wait } = await writeNudge(db, userName, date, kind, guidance);
+    if (!text) return { text: null, wait };
     await appendAssistantMessage(db, userName, conversationId, text, messageKind);
-    return text;
+    return { text, wait: false };
   } catch (error) {
     console.error(`${kind} failed`, error instanceof Error ? error.message : "unknown");
-    if (kind !== "winddown") return null;
+    if (kind !== "winddown") return { text: null, wait: false };
     await appendAssistantMessage(db, userName, await currentConversation(db, userName), WIND_DOWN_FALLBACK, messageKind).catch(() => undefined);
-    return WIND_DOWN_FALLBACK;
+    return { text: WIND_DOWN_FALLBACK, wait: false };
   }
 }

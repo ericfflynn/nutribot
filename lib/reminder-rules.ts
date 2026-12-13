@@ -27,10 +27,10 @@ export const CLAUDE_KINDS: readonly ReminderKind[] = ["winddown", "nudge"];
 // Check-ins (kind nudge, Dec 10, 2026): up to this many a day at random
 // hours from the reminder's hour through NUDGE_LAST_HOUR, at least NUDGE_GAP
 // hours apart. The hours are picked from the date, so every hourly run agrees.
-// Dec 13: 2 a day, 3 apart, was too few; the owner wants more.
-export const NUDGES_PER_DAY = 4;
+// The wind-down is the evening's own message.
+export const NUDGES_PER_DAY = 2;
 export const NUDGE_LAST_HOUR = 19;
-const NUDGE_GAP = 2;
+const NUDGE_GAP = 3;
 
 function seeded(text: string) {
   let seed = 2166136261;
@@ -62,6 +62,17 @@ export function nudgeHours(reminder: Pick<ReminderRule, "id" | "hour">, date: st
     if (picked.length > best.length) best = picked;
   }
   return best.sort((a, b) => a - b);
+}
+
+// The check-in time a run at this hour stands in for: the latest picked hour
+// at or before it, through NUDGE_LAST_HOUR. A check-in held back while the
+// owner is mid-chat is retried each hour until it goes out or the next one's
+// hour comes, so a busy afternoon delays it rather than losing it (Dec 13,
+// 2026).
+export function nudgeSlot(reminder: Pick<ReminderRule, "id" | "hour">, date: string, hour: number): number | null {
+  if (hour > NUDGE_LAST_HOUR) return null;
+  const earlier = nudgeHours(reminder, date).filter((slot) => slot <= hour);
+  return earlier.length ? earlier[earlier.length - 1] : null;
 }
 
 // What a send is recorded as in reminder_sends: the reminder, and for a
@@ -113,7 +124,8 @@ export function isDue(reminder: ReminderRule, context: DueContext) {
   if (!reminder.enabled || reminder.skipDate === context.date) return false;
   if (reminder.kind === "nudge") {
     const onDay = !reminder.days || reminder.days.includes(context.weekday);
-    return onDay && nudgeHours(reminder, context.date).includes(context.hour) && !context.sentToday.has(sendKey(reminder, context.hour));
+    const slot = nudgeSlot(reminder, context.date, context.hour);
+    return onDay && slot != null && !context.sentToday.has(sendKey(reminder, slot));
   }
   if (reminder.snoozedUntil && Date.parse(reminder.snoozedUntil) <= context.now) return true;
   const onDay = !reminder.days || reminder.days.includes(context.weekday);

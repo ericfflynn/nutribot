@@ -92,7 +92,7 @@ Built December 4, 2026: the call reads the profile, `<last_7_days>` (`lib/body-s
 
 ## Phase 5: Dreaming
 
-The nightly pass in [dreaming.md](dreaming.md), changed: instead of applying changes with Undo, it **proposes** profile edits and new or retired memories, each with its reason and evidence. Proposals wait for the owner (in the morning check-in or on the Profile page) and apply only when accepted. What's declined is shown to later nights so it isn't proposed again. Tidying that changes no meaning (merging exact duplicates) may still apply on its own; to settle when it's built.
+The nightly pass in [dreaming.md](dreaming.md), changed: instead of applying changes with Undo, it **proposes** profile edits and new or retired memories, each with its reason and evidence. Proposals wait for the owner (in the morning check-in or on the Profile page) and apply only when accepted. What's declined is shown to later nights so it isn't proposed again. It should also read the check-ins and the owner's answers (`chat_messages.kind = 'checkin'`, Dec 13, 2026) to improve what later check-ins ask: what lands, what doesn't, what to follow up on. Tidying that changes no meaning (merging exact duplicates) may still apply on its own; to settle when it's built.
 
 ## Privacy
 
