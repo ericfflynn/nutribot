@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 import webpush from "web-push";
 import { weekdayOf } from "./dates";
 import { listHabitLogs, listHabits, trackedOn } from "./habits";
-import { CLAUDE_KINDS, buildNotification, isDue, nudgeSlot, sendKey, type DayState, type ReminderKind, type ReminderRule } from "./reminder-rules";
+import { CLAUDE_KINDS, buildNotification, isDue, sendKey, type DayState, type ReminderKind, type ReminderRule } from "./reminder-rules";
 import { postNudge, type NudgeKind } from "./nudges";
 
 type Queryable = Pick<Pool, "query">;
@@ -215,17 +215,13 @@ export async function pushToDevices(db: Queryable, userName: string, notificatio
 // posted to the chat. Returns the message for the push, or null.
 async function claudeMessage(db: Pool, userName: string, date: string, hour: number, due: ReminderRule[], force: boolean) {
   for (const reminder of due) {
-    const key = sendKey(reminder, (reminder.kind === "nudge" && nudgeSlot(reminder, date, hour)) || hour);
+    const key = sendKey(reminder, hour);
     const { rows } = await db.query(
       `insert into public.reminder_sends (user_name, local_date, kind) values ($1, $2::date, $3) on conflict do nothing returning 1`,
       [userName, date, key]
     );
     if (!rows.length && !force) continue;
-    const { text, wait } = await postNudge(db, userName, date, reminder.kind as NudgeKind, reminder.message);
-    if (wait && rows.length) {
-      // Mid-chat: release the claim so the next hourly run tries again.
-      await db.query(`delete from public.reminder_sends where user_name = $1 and local_date = $2::date and kind = $3`, [userName, date, key]);
-    }
+    const text = await postNudge(db, userName, date, reminder.kind as NudgeKind, reminder.message);
     if (text) return { title: reminder.kind === "winddown" ? "Wind down" : "Checking in", body: text };
   }
   return null;

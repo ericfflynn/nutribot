@@ -588,7 +588,7 @@ export async function ensureDailyCall(db: Pool, userName: string) {
     const call = await makeCall(db, userName, state, sources, guardrails);
     await saveDailyCall(db, userName, state, guardrails, call, "morning");
     const conversation = await currentConversation(db, userName);
-    await appendAssistantMessage(db, userName, conversation, briefMessage(call));
+    await appendAssistantMessage(db, userName, conversation, briefMessage(call), "brief");
     return { status: "made", source: call.source };
   } catch (error) {
     await db.query(`delete from public.reminder_sends where user_name = $1 and local_date = $2::date and kind = 'daily_call'`, [userName, date]);

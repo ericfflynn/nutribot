@@ -26,10 +26,11 @@ export const CLAUDE_KINDS: readonly ReminderKind[] = ["winddown", "nudge"];
 
 // Check-ins (kind nudge, Dec 10, 2026): up to this many a day at random
 // hours from the reminder's hour through NUDGE_LAST_HOUR, at least NUDGE_GAP
-// hours apart (one may go out later, see nudgeSlot). The hours are picked from the date, so every hourly run agrees.
-export const NUDGES_PER_DAY = 2;
+// hours apart. The hours are picked from the date, so every hourly run agrees.
+// Dec 13: 2 a day, 3 apart, was too few; the owner wants more.
+export const NUDGES_PER_DAY = 4;
 export const NUDGE_LAST_HOUR = 19;
-const NUDGE_GAP = 3;
+const NUDGE_GAP = 2;
 
 function seeded(text: string) {
   let seed = 2166136261;
@@ -43,27 +44,24 @@ function seeded(text: string) {
 
 export function nudgeHours(reminder: Pick<ReminderRule, "id" | "hour">, date: string): number[] {
   const random = seeded(`${reminder.id}:${date}`);
-  const candidates = Array.from({ length: Math.max(0, NUDGE_LAST_HOUR - reminder.hour + 1) }, (_, index) => reminder.hour + index);
-  for (let index = candidates.length - 1; index > 0; index--) {
-    const swap = Math.floor(random() * (index + 1));
-    [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+  const window = Array.from({ length: Math.max(0, NUDGE_LAST_HOUR - reminder.hour + 1) }, (_, index) => reminder.hour + index);
+  // A random greedy pick can strand itself short of NUDGES_PER_DAY, so try a
+  // few seeded orders and keep the fullest.
+  let best: number[] = [];
+  for (let attempt = 0; attempt < 12 && best.length < NUDGES_PER_DAY; attempt++) {
+    const candidates = [...window];
+    for (let index = candidates.length - 1; index > 0; index--) {
+      const swap = Math.floor(random() * (index + 1));
+      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+    }
+    const picked: number[] = [];
+    for (const hour of candidates) {
+      if (picked.length >= NUDGES_PER_DAY) break;
+      if (picked.every((other) => Math.abs(other - hour) >= NUDGE_GAP)) picked.push(hour);
+    }
+    if (picked.length > best.length) best = picked;
   }
-  const picked: number[] = [];
-  for (const hour of candidates) {
-    if (picked.length >= NUDGES_PER_DAY) break;
-    if (picked.every((other) => Math.abs(other - hour) >= NUDGE_GAP)) picked.push(hour);
-  }
-  return picked.sort((a, b) => a - b);
-}
-
-// The check-in time a run at this hour stands in for: the latest picked hour
-// at or before it, through NUDGE_LAST_HOUR. A check-in that waited (the owner
-// was mid-chat) is retried each hour until it goes out or the next one's hour
-// comes, so a busy afternoon delays it rather than losing it (Dec 13, 2026).
-export function nudgeSlot(reminder: Pick<ReminderRule, "id" | "hour">, date: string, hour: number): number | null {
-  if (hour > NUDGE_LAST_HOUR) return null;
-  const earlier = nudgeHours(reminder, date).filter((slot) => slot <= hour);
-  return earlier.length ? earlier[earlier.length - 1] : null;
+  return best.sort((a, b) => a - b);
 }
 
 // What a send is recorded as in reminder_sends: the reminder, and for a
@@ -115,8 +113,7 @@ export function isDue(reminder: ReminderRule, context: DueContext) {
   if (!reminder.enabled || reminder.skipDate === context.date) return false;
   if (reminder.kind === "nudge") {
     const onDay = !reminder.days || reminder.days.includes(context.weekday);
-    const slot = nudgeSlot(reminder, context.date, context.hour);
-    return onDay && slot != null && !context.sentToday.has(sendKey(reminder, slot));
+    return onDay && nudgeHours(reminder, context.date).includes(context.hour) && !context.sentToday.has(sendKey(reminder, context.hour));
   }
   if (reminder.snoozedUntil && Date.parse(reminder.snoozedUntil) <= context.now) return true;
   const onDay = !reminder.days || reminder.days.includes(context.weekday);

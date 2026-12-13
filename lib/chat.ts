@@ -145,10 +145,12 @@ export async function appendExchange(
 
 // A message from the assistant with nothing before it: the morning brief,
 // posted as the first message of the day's chat.
-export async function appendAssistantMessage(db: Pool, userName: string, conversationId: string, text: string) {
+// A message Claude starts. kind says which (checkin, winddown, brief), so
+// check-ins can look back at their own and the answers they got.
+export async function appendAssistantMessage(db: Pool, userName: string, conversationId: string, text: string, kind: "checkin" | "winddown" | "brief" | null = null) {
   await db.query(
-    `insert into public.chat_messages (user_name, conversation_id, role, content) values ($1, $2, 'assistant', $3)`,
-    [userName, conversationId, text]
+    `insert into public.chat_messages (user_name, conversation_id, role, content, kind) values ($1, $2, 'assistant', $3, $4)`,
+    [userName, conversationId, text, kind]
   );
 }
 

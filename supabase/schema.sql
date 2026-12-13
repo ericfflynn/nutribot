@@ -471,6 +471,12 @@ alter table public.chat_messages
 create index if not exists chat_messages_conversation_idx
   on public.chat_messages (conversation_id, id);
 
+-- Messages Claude started (December 13, 2026): checkin, winddown or brief;
+-- null for replies. Check-ins read their own past ones and the owner's
+-- answers to learn what lands (lib/nudges.ts).
+alter table public.chat_messages
+  add column if not exists kind text;
+
 -- What a reply looked up (December 4, 2026): its get_ and list_ tool calls
 -- and results, so the next turns can build on them (lib/lookups.ts).
 alter table public.chat_messages
