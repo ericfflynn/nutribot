@@ -18,8 +18,9 @@ import { loadBodySources } from "./body-state/load";
 
 export type NudgeKind = "winddown" | "nudge";
 
-// A check-in waits when they've written to the chat this recently.
-const QUIET_AFTER_CHAT_MINUTES = 120;
+// A check-in waits (and is retried next hour) when they've written to the
+// chat this recently.
+const QUIET_AFTER_CHAT_MINUTES = 60;
 const MAX_LENGTH = 500;
 const SKIP = "SKIP";
 
@@ -71,7 +72,7 @@ async function context(db: Pool, userName: string, date: string) {
 export async function writeNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null, options: { ignoreRecentChat?: boolean } = {}) {
   const { conversationId, chattedRecently, prompt } = await context(db, userName, date);
   if (kind === "nudge" && chattedRecently && !options.ignoreRecentChat) {
-    return { conversationId, text: null, skipped: "they chatted in the last 2 hours" };
+    return { conversationId, text: null, skipped: "they chatted in the last hour", wait: true };
   }
   const run = await runClaude({
     system: `${VOICE}\n\n${kind === "winddown" ? WIND_DOWN : CHECK_IN}${guidance ? `\n\nTheir note for this reminder: ${guidance}` : ""}`,
@@ -81,24 +82,25 @@ export async function writeNudge(db: Pool, userName: string, date: string, kind:
   });
   const text = run.text.trim().replace(/^["“]|["”]$/g, "").trim();
   if (!text || text.startsWith(SKIP)) {
-    return { conversationId, text: kind === "winddown" ? WIND_DOWN_FALLBACK : null, skipped: "Claude found nothing worth sending" };
+    return { conversationId, text: kind === "winddown" ? WIND_DOWN_FALLBACK : null, skipped: "Claude found nothing worth sending", wait: false };
   }
-  return { conversationId, text: text.slice(0, MAX_LENGTH), skipped: null };
+  return { conversationId, text: text.slice(0, MAX_LENGTH), skipped: null, wait: false };
 }
 
 // Writes the message and posts it as the chat's next message. Returns its text
-// for the push, or null when there's nothing to send. A wind-down falls back to
-// plain text when Claude fails; a check-in is just skipped.
+// for the push (null when there's nothing to send), and `wait` when a check-in
+// held off because they're mid-chat and should be tried again next hour. A
+// wind-down falls back to plain text when Claude fails; a check-in is skipped.
 export async function postNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null) {
   try {
-    const { conversationId, text } = await writeNudge(db, userName, date, kind, guidance);
-    if (!text) return null;
+    const { conversationId, text, wait } = await writeNudge(db, userName, date, kind, guidance);
+    if (!text) return { text: null, wait };
     await appendAssistantMessage(db, userName, conversationId, text);
-    return text;
+    return { text, wait: false };
   } catch (error) {
     console.error(`${kind} failed`, error instanceof Error ? error.message : "unknown");
-    if (kind !== "winddown") return null;
+    if (kind !== "winddown") return { text: null, wait: false };
     await appendAssistantMessage(db, userName, await currentConversation(db, userName), WIND_DOWN_FALLBACK).catch(() => undefined);
-    return WIND_DOWN_FALLBACK;
+    return { text: WIND_DOWN_FALLBACK, wait: false };
   }
 }

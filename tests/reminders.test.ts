@@ -1,7 +1,7 @@
 // Reminder scheduling and completion awareness (lib/reminder-rules.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NUDGE_LAST_HOUR, buildNotification, isDue, nudgeHours, reminderLine, sendKey, type DayState, type ReminderRule } from "../lib/reminder-rules";
+import { NUDGE_LAST_HOUR, buildNotification, isDue, nudgeHours, nudgeSlot, reminderLine, sendKey, type DayState, type ReminderRule } from "../lib/reminder-rules";
 
 const base: ReminderRule = {
   id: "r1",
@@ -90,6 +90,19 @@ test("check-ins: up to 2 random hours a day in the window, 3 apart, the same all
   assert.ok(isDue(nudge, at));
   assert.equal(isDue(nudge, { ...at, sentToday: new Set([sendKey(nudge, first)]) }), false);
   assert.equal(isDue(nudge, { ...at, hour: 8 }), false);
+});
+
+test("a check-in that waited is retried each hour until the next one's hour", () => {
+  const nudge = { ...base, kind: "nudge" as const, hour: 11 };
+  const date = "2026-12-12";
+  const [first, second] = nudgeHours(nudge, date);
+  const at = { ...context, date, weekday: 5, hour: first + 1 };
+  assert.equal(nudgeSlot(nudge, date, first + 1), first);
+  assert.ok(isDue(nudge, at));
+  assert.equal(isDue(nudge, { ...at, sentToday: new Set([sendKey(nudge, first)]) }), false);
+  assert.equal(nudgeSlot(nudge, date, second), second);
+  assert.equal(nudgeSlot(nudge, date, first - 1), null);
+  assert.equal(nudgeSlot(nudge, date, NUDGE_LAST_HOUR + 1), null);
 });
 
 test("Claude's reminders aren't lines in the reminders' notification", () => {
