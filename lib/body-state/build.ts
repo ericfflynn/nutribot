@@ -528,12 +528,15 @@ const NOT_HIT = 99;
 
 // Heart-rate zones (lib/health/zones.ts): this calendar week's watch-workout
 // minutes, workouts only (the owner, Nov 10, 2026), ignored recordings left
-// out, against the weekly goals and the 4 full weeks before.
+// out, plus estimates for workouts without the watch (Dec 13, 2026), against
+// the weekly goals and the 4 full weeks before.
 function zonesOf(c: Context) {
   const ignored = new Set(c.sources.fitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
   const start = weekStartOf(c.date);
   const minutesIn = (from: string, to: string) =>
-    zoneMinutes(c.sources.healthWorkouts.filter((workout) => workout.day >= from && workout.day <= to && !ignored.has(workout.id)));
+    zoneMinutes(
+      [...c.sources.healthWorkouts, ...(c.sources.zoneEstimates ?? [])].filter((workout) => workout.day >= from && workout.day <= to && !ignored.has(workout.id))
+    );
   const week = minutesIn(start, c.date);
   const past = [1, 2, 3, 4].map((ago) => minutesIn(addDays(start, -7 * ago), addDays(start, -7 * ago + 6)));
   const daysDone = Math.round((Date.parse(c.date) - Date.parse(start)) / 86_400_000);

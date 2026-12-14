@@ -5,6 +5,7 @@ import { tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { addDays } from "./dates";
 import { listHealthDays, listHealthWorkouts, listWeighIns, type HealthDay, type HealthWorkout } from "./health/queries";
+import { listZoneEstimates } from "./health/zone-estimate";
 import { dayStrain, recoveryScore, sleepScoresFor, workoutStrain, type RecoveryScore, type SleepScore } from "./health/scores";
 import { fahrenheitDelta } from "./health/units";
 import { listSickDates } from "./body-state/load";
@@ -114,13 +115,14 @@ export function healthTools({ userName, today }: { userName: string; today: stri
         }
         // Recovery needs the 30 days before each scored day as its baseline.
         // Sleep need reads the day before's strain and sick days.
-        const [allDays, workouts, sickDates, bounds, weighIns, goals] = await Promise.all([
+        const [allDays, workouts, sickDates, bounds, weighIns, goals, estimates] = await Promise.all([
           listHealthDays(userName, addDays(args.start_date, -31), end),
           listHealthWorkouts(userName, addDays(args.start_date, -1), end),
           listSickDates(getPool()!, userName, addDays(args.start_date, -1), end),
           getZoneBounds(userName, end),
           listWeighIns(userName, addDays(end, -365), end),
-          getUserGoals(userName)
+          getUserGoals(userName),
+          listZoneEstimates(getPool()!, userName, args.start_date, end)
         ]);
         const zoneGoals = zoneGoalsOf(goals);
         const workoutsByDay = new Map<string, HealthWorkout[]>();
@@ -163,10 +165,15 @@ export function healthTools({ userName, today }: { userName: string; today: stri
           `${inRange.length} workouts`
         ].filter(Boolean);
         lines.push(`Averages over ${full.length} full days: ${summary.join(" · ")}`);
-        const zones = zoneMinutes(inRange);
+        const zones = zoneMinutes([...inRange, ...estimates]);
         lines.push(
           `Workout minutes by zone over the range: light ${zones.light}, moderate ${zones.moderate}, vigorous ${zones.vigorous}, peak ${zones.peak}. Goals per calendar week (Monday to Sunday, set by the owner): moderate ${zoneGoals.moderate}, vigorous ${zoneGoals.vigorous}, peak ${zoneGoals.peak}`
         );
+        for (const estimate of estimates) {
+          lines.push(
+            `Estimated, no watch: ${estimate.day} ${estimate.name}: moderate ${estimate.hrModerateMinutes}, vigorous ${estimate.hrVigorousMinutes}, peak ${estimate.hrPeakMinutes} min (included above). ${estimate.estimate}`
+          );
+        }
         if (bounds) lines.push(`Fitbit's zones as of ${end}: ${describeZoneBounds(bounds)}`);
         // Weigh-ins are sparse, so every one of the last 12 months comes
         // along whatever the range: a trend needs more than the range holds.

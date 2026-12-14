@@ -245,6 +245,9 @@ export type BodyState = {
 export type BodySources = {
   health: HealthDay[]; // date − 62 to date
   healthWorkouts: HealthWorkout[]; // date − 35 to date (zone weeks need 4 full weeks back)
+  // Workouts without the watch, with estimated zone minutes, same range
+  // (lib/health/zone-estimate.ts). Counted in the zones only.
+  zoneEstimates?: HealthWorkout[];
   sessions: WorkoutSession[]; // date − 30 to date
   fitbit: FitbitWorkout[]; // date − 35 to date
   soreness: SorenessReport[]; // date − 14 to date

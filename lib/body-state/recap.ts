@@ -62,7 +62,7 @@ export async function lastWeekOf(
   db: Pool,
   userName: string,
   date: string,
-  sources: Pick<BodySources, "sessions" | "healthWorkouts" | "fitbit" | "goals" | "habits" | "habitLogs">
+  sources: Pick<BodySources, "sessions" | "healthWorkouts" | "zoneEstimates" | "fitbit" | "goals" | "habits" | "habitLogs">
 ): Promise<LastWeek> {
   const { from, to } = recapRange(date);
   const [weighIns, journal] = await Promise.all([
@@ -71,7 +71,9 @@ export async function lastWeekOf(
   ]);
   const sessions = sources.sessions.filter((session) => session.date >= from && session.date <= to);
   const ignored = new Set(sources.fitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
-  const minutes = zoneMinutes(sources.healthWorkouts.filter((workout) => workout.day >= from && workout.day <= to && !ignored.has(workout.id)));
+  const minutes = zoneMinutes(
+    [...sources.healthWorkouts, ...(sources.zoneEstimates ?? [])].filter((workout) => workout.day >= from && workout.day <= to && !ignored.has(workout.id))
+  );
   const goals = zoneGoalsOf(sources.goals);
   const inWeek = weighIns.filter((item) => item.day >= from);
   const before = weighIns.filter((item) => item.day < from).at(-1) ?? null;

@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { listSoreness } from "../body-log";
 import { addDays } from "../dates";
 import { getLatestHealthSyncRun, listHealthDays, listHealthWorkouts } from "../health/queries";
+import { listZoneEstimates } from "../health/zone-estimate";
 import { listHabitLogs, listHabits } from "../habits";
 import { illnessDates, listAilments } from "../ailments";
 import { listIllnessDays } from "../illness";
@@ -15,7 +16,7 @@ import type { BodySources, BodyState } from "./types";
 
 export async function loadBodySources(db: Pool, userName: string, date: string): Promise<BodySources> {
   const yesterday = addDays(date, -1);
-  const [health, healthWorkouts, sessions, fitbit, soreness, illness, ailments, journal, habits, habitLogs, meals, waterYesterday, waterToday, goals, lastSync, memories] =
+  const [health, healthWorkouts, sessions, fitbit, soreness, illness, ailments, journal, habits, habitLogs, meals, waterYesterday, waterToday, goals, lastSync, memories, zoneEstimates] =
     await Promise.all([
       listHealthDays(userName, addDays(date, -62), date),
       listHealthWorkouts(userName, addDays(date, -35), date),
@@ -33,11 +34,13 @@ export async function loadBodySources(db: Pool, userName: string, date: string):
       getUserGoals(userName, db),
       getLatestHealthSyncRun(userName),
       // Situations for the body state (docs/memory.md); forgotten ones were wrong.
-      listMemories(db, userName, ["active", "resolved"])
+      listMemories(db, userName, ["active", "resolved"]),
+      listZoneEstimates(db, userName, addDays(date, -35), date)
     ]);
   return {
     health,
     healthWorkouts,
+    zoneEstimates,
     sessions,
     fitbit,
     soreness,

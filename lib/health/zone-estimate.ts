@@ -1,0 +1,106 @@
+// Zone minutes for workouts done without the watch (Dec 13, 2026, feedback
+// 1e7a6946): so the week's zone numbers don't lag when the watch stays home.
+// Estimated from the owner's own watch workouts, never from a formula: the
+// same type at a similar effort gives minutes per zone per minute of
+// workout, times this workout's length (theirs, or their usual for that kind).
+// Estimates are worked out when read, so they follow the history, and are
+// counted in the week's zones marked as estimated.
+import type { Pool } from "pg";
+import { addDays } from "../dates";
+import type { WorkoutType } from "../workouts";
+import type { HealthWorkout } from "./queries";
+import { ZONES, type ZoneKey, type ZoneMinutes } from "./zone-core";
+
+// Watch workouts this far back are the history.
+const HISTORY_DAYS = 180;
+// Fewer matches than this and the estimate widens: any effort, then any type.
+const MIN_MATCHES = 3;
+
+export type WatchedWorkout = { workoutType: WorkoutType; rpe: number | null; minutes: number; zones: ZoneMinutes };
+export type ZoneEstimate = { minutes: ZoneMinutes; duration: number; basis: string };
+
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+export function estimateZones(
+  workout: { workoutType: WorkoutType; rpe: number | null; durationMin: number | null },
+  history: readonly WatchedWorkout[]
+): ZoneEstimate | null {
+  const usable = history.filter((item) => item.minutes > 0);
+  const near = (item: WatchedWorkout) => workout.rpe != null && item.rpe != null && Math.abs(item.rpe - workout.rpe) <= 1;
+  const tiers: { items: WatchedWorkout[]; label: string }[] = [
+    { items: usable.filter((item) => item.workoutType === workout.workoutType && near(item)), label: `${workout.workoutType} sessions at RPE ${workout.rpe! - 1}-${workout.rpe! + 1}` },
+    { items: usable.filter((item) => item.workoutType === workout.workoutType), label: `${workout.workoutType} sessions` },
+    { items: usable.filter(near), label: `workouts at RPE ${workout.rpe! - 1}-${workout.rpe! + 1}` }
+  ];
+  const tier = tiers.find((candidate) => candidate.items.length >= MIN_MATCHES);
+  if (!tier) return null;
+  const total = tier.items.reduce((sum, item) => sum + item.minutes, 0);
+  const duration = workout.durationMin ?? median(tier.items.map((item) => item.minutes));
+  const minutes = Object.fromEntries(
+    ZONES.map((zone) => [zone.key, Math.round((tier.items.reduce((sum, item) => sum + item.zones[zone.key], 0) / total) * duration)])
+  ) as ZoneMinutes;
+  const length = workout.durationMin ? `${duration} min as logged` : `${duration} min, your usual for them`;
+  return { minutes, duration, basis: `From your ${tier.items.length} ${tier.label} with the watch; ${length}.` };
+}
+
+// Workouts logged without the watch between two dates, each with its
+// estimate, shaped like watch workouts so they add into the week's zones.
+// `estimate` holds how it was worked out; an `estimated` id prefix keeps them
+// apart from the watch's.
+export async function listZoneEstimates(db: Pick<Pool, "query">, userName: string, from: string, to: string): Promise<HealthWorkout[]> {
+  const { rows: untracked } = await db.query<{ id: string; day: string; name: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null }>(
+    `
+    select id::text as id, entry_date::text as day, name, workout_type as "workoutType", rpe::float8 as rpe, duration_min as "durationMin"
+    from public.workout_sessions
+    where user_name = $1 and match_status = 'untracked' and entry_date >= $2::date and entry_date <= $3::date
+    `,
+    [userName, from, to]
+  );
+  if (!untracked.length) return [];
+  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; light: number; moderate: number; vigorous: number; peak: number }>(
+    `
+    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes,
+      coalesce(w.hr_light_minutes, 0)::int as light, coalesce(w.hr_moderate_minutes, 0)::int as moderate,
+      coalesce(w.hr_vigorous_minutes, 0)::int as vigorous, coalesce(w.hr_peak_minutes, 0)::int as peak
+    from public.workout_sessions s
+    join public.health_workouts w on w.user_name = s.user_name and w.id = s.health_record_key
+    where s.user_name = $1 and s.match_status = 'linked' and s.entry_date >= $2::date and s.entry_date <= $3::date
+      and w.active_minutes > 0 and w.hr_moderate_minutes is not null
+    `,
+    [userName, addDays(to, -HISTORY_DAYS), to]
+  );
+  const watched: WatchedWorkout[] = history.map((row) => ({
+    workoutType: row.workoutType,
+    rpe: row.rpe,
+    minutes: row.minutes,
+    zones: { light: row.light, moderate: row.moderate, vigorous: row.vigorous, peak: row.peak }
+  }));
+  return untracked.flatMap((session) => {
+    const estimate = estimateZones(session, watched);
+    if (!estimate) return [];
+    const zone = (key: ZoneKey) => estimate.minutes[key];
+    return [
+      {
+        id: `estimated:${session.id}`,
+        day: session.day,
+        startedAt: `${session.day}T00:00`,
+        name: session.name,
+        activeMinutes: estimate.duration,
+        calories: null,
+        avgHr: null,
+        distanceMiles: null,
+        steps: null,
+        rpe: session.rpe,
+        ignored: false,
+        hrLightMinutes: zone("light"),
+        hrModerateMinutes: zone("moderate"),
+        hrVigorousMinutes: zone("vigorous"),
+        hrPeakMinutes: zone("peak"),
+        estimate: estimate.basis
+      }
+    ];
+  });
+}

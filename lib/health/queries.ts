@@ -44,6 +44,9 @@ export type HealthWorkout = {
   hrModerateMinutes: number | null;
   hrVigorousMinutes: number | null;
   hrPeakMinutes: number | null;
+  // Set on a workout done without the watch whose zone minutes were
+  // estimated (lib/health/zone-estimate.ts): how.
+  estimate?: string;
 };
 
 export type HealthSyncRun = {

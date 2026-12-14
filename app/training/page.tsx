@@ -9,6 +9,7 @@ import { ZONES, getZoneBounds, zoneGoalsOf, zoneMinutes, type ZoneMinutes } from
 import { WorkoutZones, ZoneLadder } from "../zone-ladder";
 import { SwipeGallery } from "../swipe-gallery";
 import { listHealthWorkouts, type HealthWorkout } from "@/lib/health/queries";
+import { listZoneEstimates } from "@/lib/health/zone-estimate";
 import { getPool, getUserGoals } from "@/lib/supabase";
 import { listSoreness } from "@/lib/body-log";
 import { getBodyState } from "@/lib/body-state/load";
@@ -143,7 +144,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [sessions, fitbit, healthWorkouts, soreness, body, zoneBounds, goals, exercises, topSets, exerciseGoals] = await Promise.all([
+  const [sessions, fitbit, healthWorkouts, soreness, body, zoneBounds, goals, exercises, topSets, exerciseGoals, zoneEstimates] = await Promise.all([
     listWorkoutSessions(db, user.name, start, today),
     listFitbitWorkouts(db, user.name, start, today),
     listHealthWorkouts(user.name, start, today),
@@ -153,7 +154,8 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
     getUserGoals(user.name, db),
     listExercises(db, user.name),
     listTopSets(db, user.name),
-    listExerciseGoals(db, user.name)
+    listExerciseGoals(db, user.name),
+    listZoneEstimates(db, user.name, start, today)
   ]);
   // Lifts & goals: every exercise, most recently logged first, with its best
   // set and its goals' progress.
@@ -176,8 +178,10 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   // average week over the 4 full weeks before, ignored recordings left out.
   const zoneWeek = currentWeekToDate(today);
   const ignoredWatch = new Set(fitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
+  // Workouts without the watch count with estimated minutes (Dec 13, 2026).
   const watchIn = (from: string, to: string) =>
-    healthWorkouts.filter((workout) => workout.day >= from && workout.day <= to && !ignoredWatch.has(workout.id));
+    [...healthWorkouts, ...zoneEstimates].filter((workout) => workout.day >= from && workout.day <= to && !ignoredWatch.has(workout.id));
+  const estimatedThisWeek = zoneEstimates.filter((workout) => workout.day >= zoneWeek.startDate && workout.day <= today);
   const zoneThisWeek = zoneMinutes(watchIn(zoneWeek.startDate, today));
   const pastWeeks = [1, 2, 3, 4].map((ago) => zoneMinutes(watchIn(addDays(zoneWeek.startDate, -7 * ago), addDays(zoneWeek.startDate, -7 * ago + 6))));
   const zoneAverage = Object.fromEntries(
@@ -331,7 +335,19 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       </section>
 
       <SwipeGallery labels={["Zones", "Body"]}>
-        <ZoneLadder week={zoneThisWeek} average={zoneAverage} bounds={zoneBounds} daysDone={zoneWeek.elapsedDays - 1} goals={zoneGoalsOf(goals)} />
+        <ZoneLadder
+          week={zoneThisWeek}
+          average={zoneAverage}
+          bounds={zoneBounds}
+          daysDone={zoneWeek.elapsedDays - 1}
+          goals={zoneGoalsOf(goals)}
+          estimated={estimatedThisWeek.map((workout) => ({
+            name: workout.name,
+            day: workout.day,
+            minutes: (workout.hrModerateMinutes ?? 0) + (workout.hrVigorousMinutes ?? 0) + (workout.hrPeakMinutes ?? 0),
+            basis: workout.estimate ?? ""
+          }))}
+        />
         <section className="card training-week-card" aria-label="Body map">
           <BodyMap muscles={muscleViews} />
         </section>

@@ -14,6 +14,7 @@ import { DayStrip, type StripDay } from "./day-strip";
 import { ScoreSummary, type Score } from "./score-summary";
 import { TodayCheckin } from "./today-checkin";
 import { CallWatcher } from "./call-watcher";
+import { listZoneEstimates } from "@/lib/health/zone-estimate";
 import { RefreshButton } from "./refresh-button";
 import { EntryCard } from "./entry-card";
 import { AppShell, GoalsForm, Login } from "./shared-ui";
@@ -422,7 +423,7 @@ export default async function Home({ searchParams }: PageProps) {
 
   const db = getPool()!;
   const firstShown = priorDates[0] < stripDates[0] ? priorDates[0] : stripDates[0];
-  const [entries, goals, healthDays, rangeWorkouts, waterOunces, lastRun, journal, body, checkinReplies, cookieStore, sickDates, weekSessions, weekFitbit, zoneBounds, dailyCall, ailments, weighIns] = await Promise.all([
+  const [entries, goals, healthDays, rangeWorkouts, waterOunces, lastRun, journal, body, checkinReplies, cookieStore, sickDates, weekSessions, weekFitbit, zoneBounds, dailyCall, ailments, weighIns, zoneEstimates] = await Promise.all([
     listEntriesForDateRange(user.name, priorDates[0], date),
     getUserGoals(user.name),
     listHealthDays(user.name, healthStart, stripEnd),
@@ -447,7 +448,9 @@ export default async function Home({ searchParams }: PageProps) {
     // Each journal entry's ailment lines in the timeline.
     listAilments(db, user.name, date, date),
     // Weight under Nutrition: every weigh-in up to the day.
-    listWeighIns(user.name, "2000-01-01", date)
+    listWeighIns(user.name, "2000-01-01", date),
+    // Zone minutes for workouts done without the watch, estimated.
+    listZoneEstimates(db, user.name, currentWeekToDate(date).startDate, date)
   ]);
 
   const healthByDay = new Map(healthDays.map((day) => [day.day, day]));
@@ -455,7 +458,7 @@ export default async function Home({ searchParams }: PageProps) {
   // leaving out ignored recordings. On today, today isn't over yet.
   const zoneWeek = currentWeekToDate(date);
   const ignoredIds = new Set(weekFitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
-  const weekWorkouts = rangeWorkouts.filter((workout) => workout.day >= zoneWeek.startDate && workout.day <= date && !ignoredIds.has(workout.id));
+  const weekWorkouts = [...rangeWorkouts, ...zoneEstimates].filter((workout) => workout.day >= zoneWeek.startDate && workout.day <= date && !ignoredIds.has(workout.id));
   const zoneDaysDone = isToday ? zoneWeek.elapsedDays - 1 : zoneWeek.elapsedDays;
   const workoutsByDay = new Map<string, HealthWorkout[]>();
   for (const workout of rangeWorkouts) workoutsByDay.set(workout.day, [...(workoutsByDay.get(workout.day) ?? []), workout]);
