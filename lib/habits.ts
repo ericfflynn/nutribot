@@ -551,6 +551,26 @@ export function formatHabitAmount(habit: Pick<Habit, "measure" | "unit">, amount
   return `${amount} ${unit ?? ""}`.trim();
 }
 
+// A habit's total over some days, for the Habits tab's This week card
+// (Dec 13, 2026): "5 drinks", "3h 20m", "2 days" for intensity habits (days
+// used), "None" when every logged day was none, "Not logged" when nothing was.
+export function habitTotal(habit: Habit, logs: readonly HabitLog[], from: string, to: string) {
+  const days: HabitDay[] = [];
+  for (let date = from; date <= to; date = shiftDay(date, 1)) {
+    days.push(summarizeHabitDay([habit], date, logs.filter((log) => log.date === date && log.habitId === habit.id))[0]);
+  }
+  const used = days.filter((day) => day.status === "used");
+  if (!used.length) return days.some((day) => day.status === "none") ? "None" : "Not logged";
+  if (habit.measure === "intensity") return `${used.length} ${used.length === 1 ? "day" : "days"}`;
+  return formatHabitAmount(habit, used.reduce((sum, day) => sum + day.level, 0));
+}
+
+function shiftDay(date: string, days: number) {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+}
+
 // Streaks (the Habits tab, Nov 10, 2026): days the goal was met in a row,
 // counting back from `today`, and the longest run in the logs given. Days not
 // logged, days off and days that can't be judged are skipped, not breaks, so

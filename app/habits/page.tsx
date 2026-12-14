@@ -7,10 +7,11 @@ import { RemindersCard } from "../reminders-toggle";
 import { AppShell, Login } from "../shared-ui";
 import { getSessionUser } from "@/lib/auth";
 import { addDays, rollingDateWindow, todayLocalDate } from "@/lib/dates";
-import { describeDays, describeGoal, habitStreaks, listHabitLogs, listHabits, scaleGuideLines, type Habit } from "@/lib/habits";
+import { describeDays, describeGoal, habitStreaks, habitTotal, listHabitLogs, listHabits, scaleGuideLines, type Habit } from "@/lib/habits";
 import { listJournalEntries } from "@/lib/journal";
 import { listReminders, remindersSentOn, vapidPublicKey } from "@/lib/reminders";
 import { getPool } from "@/lib/supabase";
+import { weekStartOf } from "@/lib/workouts";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,13 @@ export default async function HabitsPage() {
   const archived = allHabits.filter((habit) => !habit.active);
   const streaks = Object.fromEntries(habits.map((habit) => [habit.id, habitStreaks(habit, logs, addDays(today, -(STREAK_DAYS - 1)), today)]));
   const gridLogs = logs.filter((log) => log.date >= days[0]);
+  // This week (Monday through today) and all of last week, per habit.
+  const weekStart = weekStartOf(today);
+  const weekTotals = habits.map((habit) => ({
+    habit,
+    now: habitTotal(habit, logs, weekStart, today),
+    last: habitTotal(habit, logs, addDays(weekStart, -7), addDays(weekStart, -1))
+  }));
   const habitReminder = new Map(
     reminders.filter((reminder) => reminder.kind === "habit").map((reminder) => [reminder.habitId, reminder.hour])
   );
@@ -71,6 +79,24 @@ export default async function HabitsPage() {
       {habits.length ? <LogToday habits={habits} logs={gridLogs} today={today} /> : null}
 
       {habits.length ? <HabitGrid habits={habits} days={days} logs={gridLogs} streaks={streaks} /> : null}
+
+      {habits.length ? (
+        <section className="card" aria-label="This week">
+          <div className="card-heading">
+            <h2 className="card-title">This week</h2>
+            <span className="habit-totals-note">Since Monday</span>
+          </div>
+          <ul className="habit-totals">
+            {weekTotals.map(({ habit, now, last }) => (
+              <li key={habit.id}>
+                <span>{habit.name}</span>
+                <strong>{now}</strong>
+                <small>last week {last.toLowerCase()}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <HabitsMore
         sections={[

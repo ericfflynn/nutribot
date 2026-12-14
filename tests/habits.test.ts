@@ -1,7 +1,7 @@
 // Editing habit entries and habit frequency (lib/habits.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandsProblem, describeGoal, habitOn, habitOutcome, habitStreaks, normalizeDays, planHabitLogEdit, summarizeHabitDay, type Habit, type HabitLog } from "../lib/habits";
+import { bandsProblem, describeGoal, habitOn, habitOutcome, habitStreaks, habitTotal, normalizeDays, planHabitLogEdit, summarizeHabitDay, type Habit, type HabitLog } from "../lib/habits";
 
 const reading: Habit = {
   id: "h-read",
@@ -136,4 +136,14 @@ test("a changed goal judges days from the change on; older days keep their rule"
   assert.equal(habitOn(gaming, "2026-10-01").goal, 60);
   // Without versions loaded, the current fields judge.
   assert.equal(habitOn({ ...gaming, rules: undefined }, before).goal, 0);
+});
+
+test("a habit's total over a week: amount, days used, none or not logged", () => {
+  const logs = [log("a", drinks, "2026-12-07", 0), log("b", drinks, "2026-12-11", 3), log("c", drinks, "2026-12-12", 2), log("d", drinks, "2026-12-12", 1)];
+  assert.equal(habitTotal(drinks, logs, "2026-12-07", "2026-12-13"), "6 drinks");
+  assert.equal(habitTotal(drinks, logs, "2026-12-07", "2026-12-08"), "None");
+  assert.equal(habitTotal(drinks, logs, "2026-12-01", "2026-12-06"), "Not logged");
+  const vape: Habit = { ...drinks, id: "h-vape", name: "Vaping", measure: "intensity", unit: null, goal: 0 };
+  assert.equal(habitTotal(vape, [log("e", vape, "2026-12-11", 1), log("f", vape, "2026-12-12", 2)], "2026-12-07", "2026-12-13"), "2 days");
+  assert.equal(habitTotal(reading, [log("g", reading, "2026-12-08", 30), log("h", reading, "2026-12-09", 45)], "2026-12-07", "2026-12-13"), "1h 15m");
 });

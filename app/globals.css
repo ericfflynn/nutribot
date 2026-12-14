@@ -6501,3 +6501,46 @@ a.training-lift-head {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Habits tab: each habit's total this week and last (Dec 13, 2026). */
+.habit-totals-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.habit-totals {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.habit-totals li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.habit-totals li:first-child {
+  border-top: 0;
+}
+
+.habit-totals span {
+  font-size: 16px;
+}
+
+.habit-totals strong {
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.habit-totals small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
