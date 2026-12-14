@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   // require.resolve. Keep the SDK unbundled and ship the Linux binary explicitly.
   serverExternalPackages: ["@anthropic-ai/claude-agent-sdk"],
   outputFileTracingIncludes: {
-    "/api/brain": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
+    // The chat also reads the app's design docs (get_app_docs, lib/brain-app.ts).
+    "/api/brain": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**", "./docs/*.md"],
     // The morning call runs Claude after a sync, or when the app opens and
     // it isn't made yet (/api/daily-call: missing here Dec 5-13, 2026, so
     // every call made on open fell back to the rules).

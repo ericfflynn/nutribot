@@ -221,10 +221,14 @@ async function claudeMessage(db: Pool, userName: string, date: string, hour: num
       [userName, date, key]
     );
     if (!rows.length && !force) continue;
-    const { text, wait } = await postNudge(db, userName, date, reminder.kind as NudgeKind, reminder.message);
+    const { text, wait, outcome } = await postNudge(db, userName, date, reminder.kind as NudgeKind, reminder.message);
     if (wait && rows.length) {
       // Mid-chat: release the claim so the next hourly run tries again.
       await db.query(`delete from public.reminder_sends where user_name = $1 and local_date = $2::date and kind = $3`, [userName, date, key]);
+    } else {
+      await db
+        .query(`update public.reminder_sends set outcome = $4 where user_name = $1 and local_date = $2::date and kind = $3`, [userName, date, key, outcome])
+        .catch(() => undefined);
     }
     if (text) return { title: reminder.kind === "winddown" ? "Wind down" : "Checking in", body: text };
   }

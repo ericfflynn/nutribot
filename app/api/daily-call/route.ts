@@ -35,5 +35,6 @@ export async function POST() {
   }
   const ready = (await getDailyCall(db, user.name, date)) != null;
   if (ready) revalidatePath("/");
-  return Response.json({ ready });
+  // making: another request is still making it, so the page asks again.
+  return Response.json({ ready, making: !ready && result.status === "in progress" });
 }

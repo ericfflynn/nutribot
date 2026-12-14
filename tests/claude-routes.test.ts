@@ -24,6 +24,6 @@ test("routes that run Claude ship its binary", () => {
     const runsClaude = CLAUDE_MODULES.some((module) => source.includes(`${module}"`) && /import \{[^}]*\b(ensureDailyCall|runBrain|runClaude|sendDueReminders|postNudge|summarizeConversations)\b/.test(source));
     if (!runsClaude) continue;
     const route = "/" + relative("app", file).replace(/\/route\.ts$/, "");
-    assert.ok(config.includes(`"${route}": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"]`), `${route} runs Claude but next.config.ts doesn't ship the binary for it`);
+    assert.ok(config.includes(`"${route}": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"`), `${route} runs Claude but next.config.ts doesn't ship the binary for it`);
   }
 });

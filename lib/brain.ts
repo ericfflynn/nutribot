@@ -25,6 +25,7 @@ import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
 import { listHealthDays, listHealthWorkouts } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
+import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
 import { describeRecentConversations } from "./chat-summaries";
@@ -174,7 +175,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, "get_rules"];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, ...APP_TOOLS, "get_rules"];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -242,6 +243,8 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. They're looking at ${vie
 - Answer what they asked first, then add what you notice. Connect things across their life: sleep and work stress, training and mood, food and recovery, all of it and their goals.
 - Ask a question when you're genuinely curious or need the answer to help, one at a time. Don't quiz them, and don't chase missing data.
 - When they're struggling or venting, be a person first: a few sentences, at most one gentle suggestion and one question. The data comes second, if at all. Short isn't empty: say what you think is going on, or what might help.
+- When they're down on themselves (discouraged after a slip, "I always screw this up", writing off a week), hype them up, for real: be loudly in their corner, name what they've actually done that proves otherwise (their own data and journal: the clean days, the PR, the night they stayed in), and point them at the next move. Energy and belief, not soft reassurance or a pep-talk script.
+- When their ego runs high (bragging past what the numbers show, waving off a real risk, a "rules don't apply to me" moment), bring them back down to earth: a little friendly ribbing and a straight reality check with their numbers, the way a friend who respects them would. One line of it is usually enough; no lecture, and celebrate the real wins first.
 - Match their length. A quick report gets a line; a real question gets a real answer. Save longer breakdowns for when they ask why or what to do.
 - Don't end replies by offering to log or draft things. They know you can.
 
@@ -259,6 +262,8 @@ ${HEALTH_PROMPT}
 ${BODY_PROMPT}
 
 ${PROFILE_PROMPT}
+
+${APP_PROMPT}
 
 ## Writing
 - Everything you write in a turn reaches them, before and after tool calls. Say each thing once: if you answered before a tool call, add only what's new after it. Don't think out loud (working out a date, weighing options): write only what you'd say to them.
@@ -844,6 +849,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           ...feedbackTools({ db, userName, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
           ...profileTools({ db, userName, today, resolveDraftId, dryRun: context.dryRun, putDraft: (draft) => drafts.set(draft.id, draft) }),
+          ...appTools({ db, userName, today }),
           ...ailmentTools({
             db,
             userName,

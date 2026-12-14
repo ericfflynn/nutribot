@@ -26,7 +26,7 @@ export type NudgeKind = "winddown" | "nudge";
 
 // A check-in holds off (and is retried next hour) while they're mid-chat:
 // they've written in the last this-many minutes.
-const MID_CHAT_MINUTES = 30;
+export const MID_CHAT_MINUTES = 30;
 // How far back a check-in looks at earlier ones and the answers they got.
 const LOOKBACK_DAYS = 14;
 const MAX_LENGTH = 500;
@@ -160,14 +160,15 @@ export async function writeNudge(db: Pool, userName: string, date: string, kind:
 export async function postNudge(db: Pool, userName: string, date: string, kind: NudgeKind, guidance: string | null) {
   const messageKind = kind === "winddown" ? "winddown" : "checkin";
   try {
-    const { conversationId, text, wait } = await writeNudge(db, userName, date, kind, guidance);
-    if (!text) return { text: null, wait };
+    const { conversationId, text, wait, skipped } = await writeNudge(db, userName, date, kind, guidance);
+    if (!text) return { text: null, wait, outcome: `skipped: ${skipped}` };
     await appendAssistantMessage(db, userName, conversationId, text, messageKind);
-    return { text, wait: false };
+    return { text, wait: false, outcome: skipped ? `sent the plain fallback: ${skipped}` : "sent" };
   } catch (error) {
-    console.error(`${kind} failed`, error instanceof Error ? error.message : "unknown");
-    if (kind !== "winddown") return { text: null, wait: false };
+    const message = error instanceof Error ? error.message : "unknown";
+    console.error(`${kind} failed`, message);
+    if (kind !== "winddown") return { text: null, wait: false, outcome: `failed: ${message.slice(0, 160)}` };
     await appendAssistantMessage(db, userName, await currentConversation(db, userName), WIND_DOWN_FALLBACK, messageKind).catch(() => undefined);
-    return { text: WIND_DOWN_FALLBACK, wait: false };
+    return { text: WIND_DOWN_FALLBACK, wait: false, outcome: `sent the plain fallback: writing it failed (${message.slice(0, 120)})` };
   }
 }

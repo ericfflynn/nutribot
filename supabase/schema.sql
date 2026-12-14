@@ -563,6 +563,11 @@ create table if not exists public.reminder_sends (
   primary key (user_name, local_date, kind)
 );
 
+-- How a Claude-written reminder turned out (December 13, 2026): sent, or why
+-- not, so the chat can say what happened (get_app_status, lib/brain-app.ts).
+alter table public.reminder_sends
+  add column if not exists outcome text;
+
 -- Habit description (what counts) and frequency: the weekdays it's tracked,
 -- 0 Sunday-6 Saturday; null means every day.
 alter table public.habits
