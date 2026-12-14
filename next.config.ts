@@ -9,7 +9,10 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@anthropic-ai/claude-agent-sdk"],
   outputFileTracingIncludes: {
     "/api/brain": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
-    // The morning call runs Claude after a sync.
+    // The morning call runs Claude after a sync, or when the app opens and
+    // it isn't made yet (/api/daily-call: missing here Dec 5-13, 2026, so
+    // every call made on open fell back to the rules).
+    "/api/daily-call": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
     "/api/cron/health-sync": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
     "/api/health/auto-sync": ["./node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/**"],
     // Wind-downs and check-ins are written by Claude when they're due.

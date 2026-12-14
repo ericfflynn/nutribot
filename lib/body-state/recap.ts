@@ -6,6 +6,7 @@ import { addDays } from "../dates";
 import { listJournalEntries } from "../journal";
 import { listWeighIns, type WeighIn } from "../health/queries";
 import { ZONES, zoneGoalsOf, zoneMinutes } from "../health/zones";
+import { formatHabitAmount, summarizeHabitDay, trackedOn, type Habit, type HabitLog } from "../habits";
 import { TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, weekStartOf } from "../workouts";
 import type { BodySources } from "./types";
 
@@ -28,15 +29,40 @@ export type LastWeek = {
   musclePoints: { muscle: string; points: number; target: number }[];
   zones: { zone: string; minutes: number; goal: number | null }[];
   weight: { first: WeighIn; last: WeighIn; weekBefore: WeighIn | null } | null;
+  // Each tracked habit's week (Dec 13, 2026: the owner wants the week's
+  // drinks counted): "11 drinks over 3 days", "used on 4 days", with the
+  // days nothing was logged, which are unknown, not none.
+  habits: { name: string; week: string }[];
   journal: string[];
 };
+
+// One habit's week, from its days: a total for counts and minutes, the days
+// used for intensity, and how many tracked days have no log.
+export function habitWeek(habit: Habit, logs: readonly HabitLog[], from: string, to: string): string | null {
+  const days: string[] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) if (trackedOn(habit, date)) days.push(date);
+  if (!days.length) return null;
+  const summaries = days.map((date) => summarizeHabitDay([habit], date, logs.filter((log) => log.date === date))[0]);
+  const used = summaries.filter((day) => day.status === "used");
+  const unknown = summaries.filter((day) => day.status === "unknown").length;
+  const total = used.reduce((sum, day) => sum + day.level, 0);
+  const amount =
+    habit.measure === "intensity"
+      ? used.length
+        ? `used on ${used.length} of ${days.length} days`
+        : "none"
+      : used.length
+        ? `${formatHabitAmount(habit, total)} over ${used.length} day${used.length === 1 ? "" : "s"}`
+        : "none";
+  return unknown ? `${amount}; ${unknown} day${unknown === 1 ? "" : "s"} not logged` : amount;
+}
 
 // Last week's totals, for Claude's recap and the code's when Claude fails.
 export async function lastWeekOf(
   db: Pool,
   userName: string,
   date: string,
-  sources: Pick<BodySources, "sessions" | "healthWorkouts" | "fitbit" | "goals">
+  sources: Pick<BodySources, "sessions" | "healthWorkouts" | "fitbit" | "goals" | "habits" | "habitLogs">
 ): Promise<LastWeek> {
   const { from, to } = recapRange(date);
   const [weighIns, journal] = await Promise.all([
@@ -56,6 +82,10 @@ export async function lastWeekOf(
     musclePoints: TRACKED_MUSCLES.map((muscle) => ({ muscle, points: loadOf(sources.sessions, muscle, to).points, target: WEEKLY_TARGET_POINTS })),
     zones: ZONES.filter((zone) => goals[zone.key] != null).map((zone) => ({ zone: zone.key, minutes: minutes[zone.key], goal: goals[zone.key] })),
     weight: inWeek.length ? { first: inWeek[0], last: inWeek.at(-1)!, weekBefore: before } : null,
+    habits: sources.habits
+      .filter((habit) => habit.active)
+      .map((habit) => ({ name: habit.name, week: habitWeek(habit, sources.habitLogs, from, to) }))
+      .filter((item): item is { name: string; week: string } => item.week != null),
     journal: journal.map((entry) => `${entry.date} ${entry.kind}: ${entry.body.length > 240 ? `${entry.body.slice(0, 240)}…` : entry.body}`)
   };
 }
@@ -66,7 +96,8 @@ const list = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join
 
 // The recap the code writes when Claude can't (feedback 5a76a151, Dec 7,
 // 2026: Monday's recap must always show). Plain totals: workouts, muscles at
-// the target and those left short, zone minutes against goal, the weight trend.
+// the target and those left short, zone minutes against goal, the weight
+// trend, and each habit's week.
 export function codeRecap(week: LastWeek): string {
   const sessions = week.workouts.length;
   const reached = week.musclePoints.filter((item) => item.points >= item.target).map((item) => item.muscle);
@@ -82,7 +113,8 @@ export function codeRecap(week: LastWeek): string {
       ? week.weight.weekBefore
         ? `Weight ${week.weight.last.pounds} lb, from ${week.weight.weekBefore.pounds} the week before.`
         : `Weight ${week.weight.last.pounds} lb.`
-      : null
+      : null,
+    week.habits.length ? `Habits: ${week.habits.map((item) => `${item.name} ${item.week}`).join(", ")}.` : null
   ];
   return lines.filter(Boolean).join(" ");
 }

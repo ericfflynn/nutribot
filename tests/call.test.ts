@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkCall, guardrailsOf, rulesCall, unlabeledWorkouts, unloggedHabits, weekDaysLeft, type Guardrails } from "@/lib/body-state/call";
-import { codeRecap, isRecapDay, recapRange } from "@/lib/body-state/recap";
+import { codeRecap, habitWeek, isRecapDay, recapRange } from "@/lib/body-state/recap";
+import type { Habit, HabitLog } from "@/lib/habits";
 import type { BodyState } from "@/lib/body-state/types";
 import type { WorkoutSession } from "@/lib/workouts";
 
@@ -129,11 +130,25 @@ test("recap: the code writes one from the totals when Claude can't", () => {
     ],
     zones: [{ zone: "moderate", minutes: 140, goal: 150 }],
     weight: { first: { day: "2026-12-01", pounds: 181 }, last: { day: "2026-12-05", pounds: 180.4 }, weekBefore: { day: "2026-11-28", pounds: 181.6 } },
+    habits: [{ name: "Alcohol", week: "7 drinks over 2 days" }],
     journal: []
   };
   assert.equal(
     codeRecap(week),
-    "3 logged sessions last week. Quads reached 4 points. Traps and Calves got nothing. Cardio: moderate 140 of 150 min. Weight 180.4 lb, from 181.6 the week before."
+    "3 logged sessions last week. Quads reached 4 points. Traps and Calves got nothing. Cardio: moderate 140 of 150 min. Weight 180.4 lb, from 181.6 the week before. Habits: Alcohol 7 drinks over 2 days."
   );
-  assert.equal(codeRecap({ ...week, workouts: [], musclePoints: [], zones: [], weight: null }), "No logged sessions last week. No muscle reached 4 points.");
+  assert.equal(codeRecap({ ...week, workouts: [], musclePoints: [], zones: [], weight: null, habits: [] }), "No logged sessions last week. No muscle reached 4 points.");
+});
+
+test("recap: each habit's week, with days not logged called out", () => {
+  // Made-up habits and logs.
+  const base: Habit = { id: "h-drinks", name: "Alcohol", description: null, measure: "count", unit: "drinks", direction: "limit", scaleGuide: null, goal: 1, bands: null, cutoff: null, cutoffWeeknights: false, days: null, active: true };
+  const vape: Habit = { ...base, id: "h-vape", name: "Vaping", measure: "intensity", unit: null, goal: 0 };
+  const log = (habit: Habit, date: string, amount: number): HabitLog => ({ id: `${habit.id}-${date}-${amount}`, habitId: habit.id, date, amount, details: null, startedAt: null, endedAt: null, createdAt: `${date} 20:00` });
+  const days = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+  const drinkLogs = [log(base, days[0], 0), log(base, days[1], 0), log(base, days[2], 0), log(base, days[3], 0), log(base, days[4], 3), log(base, days[5], 2), log(base, days[5], 2)];
+  assert.equal(habitWeek(base, drinkLogs, days[0], days[6]), "7 drinks over 2 days; 1 day not logged");
+  const vapeLogs = days.map((date, index) => log(vape, date, index % 3 === 0 ? 1 : 0));
+  assert.equal(habitWeek(vape, vapeLogs, days[0], days[6]), "used on 3 of 7 days");
+  assert.equal(habitWeek(base, [], days[0], days[0]), "none; 1 day not logged");
 });
