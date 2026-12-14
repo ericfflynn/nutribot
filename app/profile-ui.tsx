@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { restoreProfileAction, saveProfileAction } from "./actions";
 import { openChat } from "./chat-sheet";
 import { PROFILE_SECTIONS, SECTION_INFO, type ProfileEntry, type ProfileSection } from "@/lib/profile-core";
+import { parseSection } from "@/lib/profile-core";
 import type { ProfileVersion } from "@/lib/profile";
+import { ProfilePoints, pointsPreview } from "./profile-points";
 
 // The Profile page (docs/chat-redesign-plan.md, Phase 1), option B of the
 // mockup (https://claude.ai/artifact/KLLh6H7eWLApwEAXQ3bunk): interview
-// progress, a note when a check-in is due, one row per section; a section
-// opens in a sheet to read whole, edit, or see and restore its history.
+// progress, a note when a check-in is due, one row per section with its
+// labels; a section opens in place (Text B, Dec 13, 2026) as labeled points,
+// to read, edit, or see and restore its history.
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -40,6 +43,21 @@ export function ProfileView({
   const bySection = new Map(entries.map((entry) => [entry.section, entry]));
   const filled = PROFILE_SECTIONS.filter((section) => bySection.has(section));
   const next = PROFILE_SECTIONS.find((section) => !bySection.has(section));
+
+  if (open) {
+    return (
+      <div className="profile-page">
+        <SectionView
+          key={open}
+          section={open}
+          entry={bySection.get(open) ?? null}
+          due={due.includes(open)}
+          versions={versions.filter((version) => version.section === open)}
+          onClose={() => setOpen(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="profile-page">
@@ -79,7 +97,7 @@ export function ProfileView({
                   <strong>{title}</strong>
                   {due.includes(section) ? <span className="profile-tag">Check-in due</span> : null}
                 </span>
-                <span className="profile-row-preview">{entry ? entry.body.split("\n")[0] : "Not started"}</span>
+                <span className="profile-row-preview">{entry ? pointsPreview(parseSection(entry.body)) : "Not started"}</span>
               </span>
               <svg className="memories-chevron" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 6l6 6-6 6" />
@@ -87,30 +105,29 @@ export function ProfileView({
             </>
           );
           return (
-            <button key={section} type="button" className="profile-row" onClick={() => setOpen(section)}>
+            <button
+              key={section}
+              type="button"
+              className="profile-row"
+              onClick={() => {
+                setOpen(section);
+                window.scrollTo({ top: 0 });
+              }}
+            >
               {row}
             </button>
           );
         })}
       </section>
 
-      {open ? (
-        <SectionSheet
-          key={open}
-          section={open}
-          entry={bySection.get(open) ?? null}
-          due={due.includes(open)}
-          versions={versions.filter((version) => version.section === open)}
-          onClose={() => setOpen(null)}
-        />
-      ) : null}
     </div>
   );
 }
 
-// A section to read, edit or see the history of; an empty one opens straight
-// into writing it, with the interview as the other way in.
-function SectionSheet({
+// A section to read, edit or see the history of, in place of the list; an
+// empty one opens straight into writing it, with the interview as the other
+// way in.
+function SectionView({
   section,
   entry,
   due,
@@ -134,12 +151,6 @@ function SectionSheet({
     openChat(`Let's do the ${info.title} part of my profile`, { send: true });
   };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   async function run(action: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setBusy(true);
     setError(null);
@@ -150,104 +161,93 @@ function SectionSheet({
     onClose();
   }
 
+  const meta = entry ? `${due ? "Check-in due · " : ""}Last checked ${shortDate(entry.checkedAt)} · ${rhythm(section)}` : "Not started";
+
   return (
-    <div className="memory-sheet-backdrop" onClick={onClose}>
-      <section className="memory-sheet" role="dialog" aria-modal="true" aria-label={info.title} onClick={(event) => event.stopPropagation()}>
-        <span className="memory-sheet-grabber" aria-hidden="true" />
-        {mode === "edit" ? (
-          <div className="memory-editor">
-            <div className="memory-sheet-top">
-              <button type="button" className="text-button" onClick={() => (entry ? setMode("read") : onClose())} disabled={busy}>
-                Cancel
-              </button>
-              <span>{info.title}</span>
-              <button
-                type="button"
-                className="text-button strong"
-                disabled={busy || !text.trim() || text.trim() === entry?.body}
-                onClick={() => run(() => saveProfileAction({ section, body: text }))}
-              >
-                {busy ? "Saving…" : "Save"}
-              </button>
-            </div>
-            <p className="memory-sheet-meta">{info.hint} Write it to yourself (&ldquo;You want&hellip;&rdquo;) or however feels natural.</p>
-            <ProfileTextarea value={text} label={info.title} onChange={setText} />
-            <p className="memory-sheet-meta">At most {info.maxWords} words.</p>
-            {error ? <p className="workout-editor-error">{error}</p> : null}
-            {entry ? null : (
-              <button type="button" className="profile-interview-link" onClick={interview} disabled={busy}>
-                Or let the chat ask you questions
-              </button>
-            )}
+    <section className="profile-detail" aria-label={info.title}>
+      <button type="button" className="profile-back" onClick={mode === "read" || !entry ? onClose : () => setMode("read")} disabled={busy}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+        {mode === "read" || !entry ? "Profile" : info.title}
+      </button>
+      <div className="profile-detail-head">
+        <h2>{mode === "history" ? `${info.title} history` : info.title}</h2>
+        <span>{meta}</span>
+      </div>
+
+      {mode === "edit" ? (
+        <div className="profile-detail-edit">
+          <p className="profile-detail-hint">
+            {info.hint} One point per line, as <strong>Label: text</strong>. Start a line with &ldquo;- &rdquo; to tuck a detail under the point above.
+          </p>
+          <ProfileTextarea value={text} label={info.title} onChange={setText} />
+          <p className="profile-detail-hint">At most {info.maxWords} words.</p>
+          {error ? <p className="workout-editor-error">{error}</p> : null}
+          <button
+            type="button"
+            className="profile-detail-primary"
+            disabled={busy || !text.trim() || text.trim() === entry?.body}
+            onClick={() => run(() => saveProfileAction({ section, body: text }))}
+          >
+            {busy ? "Saving…" : "Save"}
+          </button>
+          {entry ? (
+            <button type="button" className="profile-detail-secondary" onClick={() => setMode("read")} disabled={busy}>
+              Cancel
+            </button>
+          ) : (
+            <button type="button" className="profile-detail-secondary" onClick={interview} disabled={busy}>
+              Or let the chat ask you questions
+            </button>
+          )}
+        </div>
+      ) : mode === "history" ? (
+        <ol className="profile-history">
+          {versions.map((version, index) => (
+            <li key={version.id}>
+              <div>
+                <strong>{version.reason}</strong>
+                <span>
+                  {shortDate(version.createdAt)} · {SOURCE_LABELS[version.source] ?? version.source}
+                  {index === 0 ? " · current" : ""}
+                </span>
+                <ProfilePoints points={parseSection(version.body)} />
+              </div>
+              {index > 0 ? (
+                <button type="button" className="text-button" disabled={busy} onClick={() => run(() => restoreProfileAction(version.id))}>
+                  Put back
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : entry ? (
+        <>
+          <div className="profile-detail-card">
+            <ProfilePoints points={parseSection(entry.body)} />
           </div>
-        ) : (
-          <>
-            <div className="memory-sheet-top">
-              <span>{info.title}</span>
-              <button type="button" className="text-button" onClick={onClose}>
-                Done
-              </button>
-            </div>
-            {mode === "read" && entry ? (
-              <>
-                <p className="memory-sheet-text profile-sheet-text">{entry.body}</p>
-                <p className="memory-sheet-meta">
-                  {due ? "Check-in due · " : ""}Last checked {shortDate(entry.checkedAt)} · {rhythm(section)}
-                </p>
-              </>
-            ) : (
-              <ol className="profile-history">
-                {versions.map((version, index) => (
-                  <li key={version.id}>
-                    <div>
-                      <strong>{version.reason}</strong>
-                      <span>
-                        {shortDate(version.createdAt)} · {SOURCE_LABELS[version.source] ?? version.source}
-                        {index === 0 ? " · current" : ""}
-                      </span>
-                      <p>{version.body}</p>
-                    </div>
-                    {index > 0 ? (
-                      <button type="button" className="text-button" disabled={busy} onClick={() => run(() => restoreProfileAction(version.id))}>
-                        Put back
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {error ? <p className="workout-editor-error">{error}</p> : null}
-            <div className="memory-sheet-actions">
-              <button type="button" className="edit" disabled={busy} onClick={() => setMode("edit")}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 20h4L19 9l-4-4L4 16v4z" />
-                </svg>
-                Edit
-              </button>
-              <button type="button" disabled={busy || versions.length < 2} onClick={() => setMode(mode === "history" ? "read" : "history")}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4" />
-                </svg>
-                {mode === "history" ? "Section" : "History"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  onClose();
-                  openChat(`Let's talk about the ${info.title} part of my profile`);
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M5 5h14v10H9l-4 4V5z" />
-                </svg>
-                Talk it through
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-    </div>
+          {error ? <p className="workout-editor-error">{error}</p> : null}
+          <button type="button" className="profile-detail-primary" disabled={busy} onClick={() => setMode("edit")}>
+            Edit
+          </button>
+          <button type="button" className="profile-detail-secondary" disabled={busy || versions.length < 2} onClick={() => setMode("history")}>
+            See history
+          </button>
+          <button
+            type="button"
+            className="profile-detail-secondary"
+            disabled={busy}
+            onClick={() => {
+              onClose();
+              openChat(`Let's talk about the ${info.title} part of my profile`);
+            }}
+          >
+            Talk it through
+          </button>
+        </>
+      ) : null}
+    </section>
   );
 }
 

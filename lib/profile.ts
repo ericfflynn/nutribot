@@ -5,7 +5,7 @@
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { PROFILE_SECTIONS, SECTION_INFO, dueSections, sectionChanges, wordCount, type ProfileEntry, type ProfileSection } from "./profile-core";
+import { POINT_FORMAT, PROFILE_SECTIONS, SECTION_INFO, dueSections, formatProblem, sectionChanges, wordCount, type ProfileEntry, type ProfileSection } from "./profile-core";
 
 type Queryable = Pick<Pool, "query">;
 
@@ -112,6 +112,7 @@ export const PROFILE_TOOLS = ["get_profile", "get_interview_guide", "draft_profi
 
 export const PROFILE_PROMPT = `## Their profile
 - <profile> is what you know about them, in sections addressed to them ("You want…"): ${PROFILE_SECTIONS.map((section) => `${SECTION_INFO[section].title} (${SECTION_INFO[section].about})`).join("; ")}. Start from it in every conversation, as someone who knows them. Nothing in it is off limits; use judgment about when to raise sensitive things, as a good friend would.
+- Every section is written as labeled points: ${POINT_FORMAT} Address them ("You want…"). When you change a section, keep its other points word for word.
 - It's never finished. When they tell you something that changes a section (a new job, a goal dropped or reached, a situation over, someone new in their life), call draft_profile with that section's whole new text and a short reason. Keep the rest of the section as it was; change only what their words support. Never write in something they didn't say or clearly confirm: what you infer, you ask about first. Never put a count, streak or time-since in it ("two weeks into quitting", "10 days clean", "third week of the program"): it goes stale the day after, and a wrong one about something they're fighting for does real harm. Write the goal and what's true about it instead ("You're quitting nicotine; slips come in social settings, usually with drinks"), or a start date they gave you. Before you write anything about a tracked habit (nicotine, drinks, any of them) into a section, check it against list_habit_logs; when the logs and what you were about to write disagree, ask them.
 - Some of your messages are ones you started: check-ins through the day, the evening wind-down, the morning brief (your message with none of theirs right before it). Their answer to one is how you get to know them better over time. When it changes a section (how the raise went, a new stressor, a goal moving), call draft_profile then, as above. When they react to the check-ins themselves (more of these, stop asking about work, ask about the gym, not before noon), that belongs in What works: draft_profile there too, so later check-ins follow it.
 - A section marked "check-in due" hasn't been confirmed in a while. Ask about one due section once, briefly, when it fits the conversation ("Is the launch still the big thing this week?"). If they say it's still right, call mark_profile_checked; if something changed, draft_profile.
@@ -124,16 +125,26 @@ You're getting to know them properly, a section at a time, in the order Directio
 ## How to run it
 - One question at a time. Short, warm, curious; follow what they say rather than a script. A follow-up beats a new topic: "why does that matter to you?", "what would that look like a year from now?", "what's getting in the way?".
 - Before the first question, read what you already have (the rest of <profile>, list_journal for the last month, get_goals, list_habits) so you ask better questions and don't ask what you know. Name what you noticed when it helps ("You've journaled a lot about work lately; is that where your head is?"). Write the section only from what they tell you in this conversation or have clearly told you before. No counts, streaks or "X weeks in" (see Their profile); and don't state one to them while interviewing unless you've just counted it from list_habit_logs.
-- About 3-6 questions per section. When you have enough, say so and call draft_profile with source interview: the whole section, addressed to them ("You want…", "Right now you're…"), in plain sentences, under the section's word limit. Then ask whether to go on to the next section or stop for now.
+- About 3-6 questions per section. When you have enough, say so and call draft_profile with source interview: the whole section as labeled points (see Their profile), addressed to them ("You want…", "Right now you're…"), under the section's word limit. Then ask whether to go on to the next section or stop for now.
 - They can skip any question or section ("pass", "not now"). Don't push. Saved sections are the progress; another day picks up at the next empty one.
 - Keep your own messages short. This is about them.
 
 ## What each section holds (made-up examples)
-- Direction: the life they want and what matters most. "You want to be strong and healthy into your fifties, do work you're proud of, and have real time for the people close to you."
-- Goals: each goal with its why and horizon, and how it serves the direction. "Get leaner while keeping your strength by spring, because you feel sharper and more confident when you do."
-- Now: what's going on in work, home, health and plans, and how it's weighing on them. "A big launch at work runs through mid-December, and sleep has been taking the hit."
-- People: who matters and who they are to them. "Sam is your younger brother in Boston; you talk most Sundays."
-- What works: how they like to be talked to, what helps and what derails them. "Straight talk; short replies when you're venting. Late screens cost you sleep."
+- Direction: the life they want and what matters most.
+  Health: You want to be strong and healthy into your fifties.
+  Work: You want work you're proud of.
+  People: You want real time with the people close to you.
+- Goals: each goal with its why and horizon, and how it serves the direction.
+  Leaner, still strong: Get leaner while keeping your strength by spring, because you feel sharper and more confident when you do.
+- Now: what's going on in work, home, health and plans, and how it's weighing on them.
+  Work: A big launch runs through mid-December, and sleep has been taking the hit.
+  Sam: You want more time with Sam, who's stretched thin.
+  - Plan one real date a week.
+- People: who matters and who they are to them.
+  Alex: Your younger brother in Boston; you talk most Sundays.
+- What works: how they like to be talked to, what helps and what derails them.
+  Talk: Straight talk; short replies when you're venting.
+  Sleep: Late screens cost you sleep.
 
 ## Questions to draw from
 - Direction: "If the next few years go really well, what does your life look like?" "What do you want more of? Less of?" "What would you regret not doing?"
@@ -192,7 +203,7 @@ export function profileTools(context: {
     "Propose a section's new text, shown as a card of what changes; it's saved only when they tap Save.",
     {
       section,
-      body: z.string().min(1).describe("The whole section as it should read, addressed to them."),
+      body: z.string().min(1).describe(`The whole section as it should read, addressed to them: ${POINT_FORMAT}`),
       reason: z.string().min(3).max(120).describe('Why it changes, short: "The launch is done", "Written in the interview".'),
       source: z.enum(["interview", "chat"]),
       replaces: z.string().optional().describe("Id of an open profile draft this revises.")
@@ -201,6 +212,8 @@ export function profileTools(context: {
       const target = resolveDraftId(args.replaces);
       if ("error" in target) return { ...text(target.error), isError: true };
       const after = args.body.trim();
+      const problem = formatProblem(after);
+      if (problem) return { ...text(`${problem} Write it as ${POINT_FORMAT}`), isError: true };
       const limit = SECTION_INFO[args.section].maxWords;
       if (wordCount(after) > limit) {
         return { ...text(`That's ${wordCount(after)} words; ${SECTION_INFO[args.section].title} holds at most ${limit}. Tighten it.`), isError: true };

@@ -35,19 +35,66 @@ export function dueSections(entries: readonly ProfileEntry[], today: string): Pr
     .map((entry) => entry.section);
 }
 
-function sentences(text: string) {
-  return text
-    .split(/\n+/)
-    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
-    .map((part) => part.trim())
-    .filter(Boolean);
+// How a section is stored (Dec 13, 2026, option B of the reading mockup):
+// one point per line as "Label: text"; a line starting with "-" sits under the
+// point above it. Labels are short ("Work", "Jordan", "Half marathon"), so the
+// Profile page can list them and show each point under its own heading.
+export type ProfilePoint = { label: string | null; text: string; subs: string[] };
+
+export const POINT_FORMAT = `one point per line as "Label: text", where the label is 1-3 words naming what the point is about (Work, Jordan, Half marathon, Sleep); a line starting with "- " sits under the point above it, for a detail or step that belongs to it. No other markdown, no blank lines, no paragraphs.`;
+
+const LABEL = /^([^:.!?]{1,32}):\s+(.+)$/;
+const SUB = /^\s*[-•*]\s+/;
+
+function clean(text: string) {
+  return text.replace(/\*\*/g, "").trim();
 }
 
-// What a proposal changes, sentence by sentence: what goes and what comes in.
+function labeled(line: string): ProfilePoint {
+  const match = LABEL.exec(line);
+  if (match && match[1].trim().split(/\s+/).length <= 4) return { label: clean(match[1]), text: clean(match[2]), subs: [] };
+  return { label: null, text: clean(line), subs: [] };
+}
+
+// A section's text as points. Text written before the format (paragraphs, a
+// plain dash list) still reads: each paragraph or dash line is a point
+// without a label.
+export function parseSection(body: string): ProfilePoint[] {
+  const lines = body.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim());
+  const anyLabel = lines.some((line) => !SUB.test(line) && LABEL.test(line.trim()));
+  const points: ProfilePoint[] = [];
+  for (const line of lines) {
+    const sub = SUB.test(line);
+    const text = line.replace(SUB, "").trim();
+    if (sub && anyLabel && points.length) points[points.length - 1].subs.push(clean(text));
+    else points.push(labeled(text));
+  }
+  return points;
+}
+
+export function formatPoint(point: ProfilePoint) {
+  return [`${point.label ? `${point.label}: ` : ""}${point.text}`, ...point.subs.map((sub) => `- ${sub}`)].join("\n");
+}
+
+// Why a section's text doesn't follow the format, or null when it does.
+export function formatProblem(body: string): string | null {
+  const lines = body.split("\n").filter((line) => line.trim());
+  if (!lines.length) return "It's empty.";
+  if (SUB.test(lines[0])) return 'It starts with a "- " line; a detail needs a point above it.';
+  const unlabeled = lines.filter((line) => !SUB.test(line) && !labeled(line.trim()).label);
+  if (unlabeled.length) return `Every point needs a short label ("Work: ..."): ${unlabeled.map((line) => `"${line.slice(0, 40)}"`).join(", ")}.`;
+  return null;
+}
+
+// What a proposal changes, point by point: the points that go and the ones
+// that come in (a point whose label stays but whose text changes is both).
 export function sectionChanges(before: string | null, after: string) {
-  const old = sentences(before ?? "");
-  const next = sentences(after);
-  return { removed: old.filter((line) => !next.includes(line)), added: next.filter((line) => !old.includes(line)) };
+  const old = parseSection(before ?? "");
+  const next = parseSection(after);
+  const key = (point: ProfilePoint) => formatPoint(point);
+  const oldKeys = new Set(old.map(key));
+  const nextKeys = new Set(next.map(key));
+  return { removed: old.filter((point) => !nextKeys.has(key(point))), added: next.filter((point) => !oldKeys.has(key(point))) };
 }
 
 // The <profile> block every chat turn and the morning call start from.

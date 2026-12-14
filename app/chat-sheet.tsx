@@ -12,6 +12,7 @@ import type { HabitDraft, HabitsDraft, JournalDraft } from "@/lib/brain-checkin"
 import type { FeedbackDraft } from "@/lib/feedback";
 import type { ProfileDraft } from "@/lib/profile";
 import { SECTION_INFO, sectionChanges } from "@/lib/profile-core";
+import { ProfilePoints } from "./profile-points";
 import type { ExerciseDraft, ExerciseGoalDraft, TopSetDraft } from "@/lib/exercises";
 import { MEASURE_LABELS, setLine, type ExerciseFields } from "@/lib/exercises-core";
 import type { MemoryNote } from "@/lib/memories";
@@ -493,27 +494,15 @@ function FeedbackCard({ draft, ...handlers }: { draft: FeedbackDraft } & DraftHa
   );
 }
 
-// A proposed profile change: the sentences that go, struck through, and the
-// ones that come in (docs/chat-redesign-plan.md, Card A).
+// A proposed profile change: the points that go, struck through, and the
+// ones that come in, each under its label (docs/chat-redesign-plan.md, Card A).
 function ProfileCard({ draft, ...handlers }: { draft: ProfileDraft } & DraftHandlers) {
   const { removed, added } = sectionChanges(draft.before, draft.after);
   return (
     <CheckinCard draft={draft} kind={`profile · ${SECTION_INFO[draft.section].title}`} aside={draft.before ? "change" : "new"} {...handlers}>
       <p className="draft-edit-note">{draft.reason}</p>
-      <ul className="profile-diff">
-        {removed.map((line) => (
-          <li key={`-${line}`} className="profile-diff-out">
-            <span aria-label="Remove">−</span>
-            <s>{line}</s>
-          </li>
-        ))}
-        {added.map((line) => (
-          <li key={`+${line}`} className="profile-diff-in">
-            <span aria-label="Add">+</span>
-            {line}
-          </li>
-        ))}
-      </ul>
+      {removed.length ? <ProfilePoints points={removed} mark="out" /> : null}
+      {added.length ? <ProfilePoints points={added} mark="in" /> : null}
     </CheckinCard>
   );
 }
