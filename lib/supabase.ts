@@ -370,7 +370,20 @@ export async function removeLastWaterEntry(userName: string, entryDate: string) 
 }
 
 // The user's daily targets, or the defaults until they save some.
-export async function getUserGoals(userName: string, db: Queryable = requirePool()): Promise<Goals> {
+// Today's goals, or with `date` the goals in effect that day, from
+// user_goal_history (a dated copy of every change, kept by a trigger since
+// December 25, 2026); a day before the first copy gets the earliest one.
+export async function getUserGoals(userName: string, db: Queryable = requirePool(), date?: string): Promise<Goals> {
+  const source = date
+    ? `jsonb_populate_record(null::public.user_macro_goals, (
+        select goals from public.user_goal_history
+        where user_name = $1
+        order by effective_from <= $2::date desc,
+          case when effective_from <= $2::date then effective_from end desc nulls last,
+          effective_from
+        limit 1
+      ))`
+    : "public.user_macro_goals";
   const { rows } = await db.query(
     `
     select
@@ -385,15 +398,15 @@ export async function getUserGoals(userName: string, db: Queryable = requirePool
       zone_moderate_min::float8,
       zone_vigorous_min::float8,
       zone_peak_min::float8
-    from public.user_macro_goals
+    from ${source}
     where user_name = $1
     limit 1
     `,
-    [userName]
+    date ? [userName, date] : [userName]
   );
 
   if (!rows[0]) {
-    return fallbackGoals;
+    return date ? getUserGoals(userName, db) : fallbackGoals;
   }
   return parseGoals({
     calories: rows[0].calories,

@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-25
 
+### Goals keep their history
+- **Decided:** every change to the goals (calories, macros, water, limits, zone goals) keeps a dated copy in `user_goal_history`, written by a database trigger so the app and the chat both count; past days read the goals in effect then (`getUserGoals` with a date). History before Dec 25, 2026 was already overwritten.
+- **Why:** the owner doesn't want history overwritten and wants actual against goal over time.
+- **Instead of:** a versioned table every write goes through (more code for the same result).
+
 ### The morning call is made when the app opens, and pull to refresh
 - **Decided:** opening the app syncs and makes the morning call, with "Making today's call" in the title bar. No sleep yet means Fitbit hasn't synced: Today says so and asks for a pull to refresh, and the pull makes the call either way (no sleep then means the watch wasn't worn). Pull down from the top replaces the Refresh button ([body-state.md](body-state.md#the-call)).
 - **Why:** the owner found crons + a watcher + an 11 am no-sleep fallback overcomplicated; on Dec 19 the call waited until 11:05 (feedback 7bcfa371, 208cb629).

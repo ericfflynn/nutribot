@@ -31,7 +31,7 @@ export async function loadBodySources(db: Pool, userName: string, date: string):
       listEntriesForDateRange(userName, addDays(date, -7), date),
       getWaterOunces(userName, yesterday, db),
       getWaterOunces(userName, date, db),
-      getUserGoals(userName, db),
+      getUserGoals(userName, db, date),
       getLatestHealthSyncRun(userName),
       // Situations for the body state (docs/memory.md); forgotten ones were wrong.
       listMemories(db, userName, ["active", "resolved"]),

@@ -1,5 +1,6 @@
 // Daily targets: calories with a macro split, water, and limits for caffeine
-// and added sugar. Stored in user_macro_goals, one row per user.
+// and added sugar. Stored in user_macro_goals, one row per user; every change is kept, dated,
+// in user_goal_history.
 export type Goals = {
   calories: number;
   proteinPct: number;

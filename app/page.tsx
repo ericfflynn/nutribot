@@ -423,7 +423,8 @@ export default async function Home({ searchParams }: PageProps) {
   const firstShown = priorDates[0] < stripDates[0] ? priorDates[0] : stripDates[0];
   const [entries, goals, healthDays, rangeWorkouts, waterOunces, lastRun, journal, body, checkinReplies, cookieStore, sickDates, weekSessions, weekFitbit, zoneBounds, dailyCall, ailments, weighIns, zoneEstimates] = await Promise.all([
     listEntriesForDateRange(user.name, priorDates[0], date),
-    getUserGoals(user.name),
+    // The goals in effect that day; the form below edits today's.
+    getUserGoals(user.name, undefined, date),
     listHealthDays(user.name, healthStart, stripEnd),
     // Every day the strip and trends score, and the day before the first (its
     // strain raises that night's sleep need); day strain builds on its workouts.
@@ -838,7 +839,7 @@ export default async function Home({ searchParams }: PageProps) {
         <SyncNote run={lastRun} />
       </div>
 
-      <GoalsForm goals={goals} redirectDate={date} />
+      <GoalsForm goals={isToday ? goals : await getUserGoals(user.name)} redirectDate={date} />
 
     </AppShell>
   );

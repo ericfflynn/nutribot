@@ -913,3 +913,39 @@ create index if not exists profile_versions_user_section_idx
 
 alter table public.profile_sections enable row level security;
 alter table public.profile_versions enable row level security;
+
+-- Goal history (December 25, 2026): every change to user_macro_goals, from
+-- the app or the chat, keeps a dated copy here, one per local day (the day's
+-- last edit wins), so past days are judged against the goals in effect then
+-- (getUserGoals with a date). The table above stays the current goals.
+create table if not exists public.user_goal_history (
+  user_name text not null,
+  effective_from date not null,
+  goals jsonb not null,
+  saved_at timestamptz not null default now(),
+  primary key (user_name, effective_from)
+);
+
+alter table public.user_goal_history enable row level security;
+
+create or replace function public.keep_goal_history() returns trigger
+language plpgsql as $$
+begin
+  insert into public.user_goal_history (user_name, effective_from, goals)
+  values (new.user_name, (now() at time zone 'America/New_York')::date, to_jsonb(new))
+  on conflict (user_name, effective_from) do update set goals = excluded.goals, saved_at = now();
+  return new;
+end
+$$;
+
+drop trigger if exists user_macro_goals_history on public.user_macro_goals;
+create trigger user_macro_goals_history
+  after insert or update on public.user_macro_goals
+  for each row execute function public.keep_goal_history();
+
+-- The goals as they are now, from the day the row was created: what came
+-- before was overwritten and is lost.
+insert into public.user_goal_history (user_name, effective_from, goals)
+select user_name, (created_at at time zone 'America/New_York')::date, to_jsonb(g)
+from public.user_macro_goals g
+on conflict do nothing;
