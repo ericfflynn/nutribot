@@ -41,7 +41,6 @@ export function ZoneLadder({
       <div className="card-heading">
         <h2 className="card-title">Heart-rate zones</h2>
         <span className="card-aside">
-          This week, since Monday ·{" "}
           <button type="button" className="text-button" onClick={() => setEditing(!editing)} aria-expanded={editing}>
             {editing ? "Cancel" : "Edit goals"}
           </button>
@@ -134,25 +133,23 @@ function ZoneGoalsForm({ goals, onDone }: { goals: ZoneGoals; onDone: () => void
 export function WorkoutZones({ minutes }: { minutes: ZoneMinutes }) {
   const total = ZONES.reduce((sum, zone) => sum + minutes[zone.key], 0);
   if (!total) return null;
+  const shown = ZONES.filter((zone) => minutes[zone.key] > 0);
+  // One column per zone, as wide as its minutes (never narrower than its
+  // label), so each label sits under its own piece of the bar (Dec 25, 2026).
   return (
-    <div className="workout-zones">
-      <div
-        className="workout-zones-bar"
-        role="img"
-        aria-label={ZONES.map((zone) => `${zone.label} ${minutes[zone.key]}`).join(", ") + " minutes"}
-      >
-        {ZONES.filter((zone) => minutes[zone.key] > 0).map((zone) => (
-          <span key={zone.key} className={zone.key} style={{ flexGrow: minutes[zone.key] }} />
-        ))}
-      </div>
-      <div className="workout-zones-legend">
-        {ZONES.filter((zone) => minutes[zone.key] > 0).map((zone) => (
-          <span key={zone.key}>
-            {zone.label} <strong>{minutes[zone.key]}</strong>
-          </span>
-        ))}
-        <span className="workout-zones-unit">min</span>
-      </div>
+    <div
+      className="workout-zones"
+      role="img"
+      aria-label={shown.map((zone) => `${zone.label} ${minutes[zone.key]}`).join(", ") + " minutes"}
+      style={{ gridTemplateColumns: shown.map((zone) => `minmax(min-content, ${minutes[zone.key]}fr)`).join(" ") }}
+    >
+      {shown.map((zone) => (
+        <div key={zone.key} className="workout-zones-col">
+          <span className={`workout-zones-piece ${zone.key}`} />
+          <span>{zone.label}</span>
+          <strong>{minutes[zone.key]} min</strong>
+        </div>
+      ))}
     </div>
   );
 }

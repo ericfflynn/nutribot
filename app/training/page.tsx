@@ -8,6 +8,7 @@ import { addDays, currentWeekToDate, todayLocalDate } from "@/lib/dates";
 import { ZONES, getZoneBounds, zoneGoalsOf, zoneMinutes, type ZoneMinutes } from "@/lib/health/zones";
 import { WorkoutZones, ZoneLadder } from "../zone-ladder";
 import { SwipeGallery } from "../swipe-gallery";
+import { SheetRow } from "../bottom-sheet";
 import { listHealthWorkouts, type HealthWorkout } from "@/lib/health/queries";
 import { listZoneEstimates } from "@/lib/health/zone-estimate";
 import { getPool, getUserGoals } from "@/lib/supabase";
@@ -377,7 +378,6 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       <section className="card training-lookback" aria-label={lookbackTitle} id="workouts">
         <div className="card-heading">
           <h2 className="card-title">{lookbackTitle}</h2>
-          <span className="card-aside">Tap a workout to edit</span>
         </div>
         <ol>
           {lookback.map((day) => (
@@ -386,16 +386,22 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
               <div>
                 {day.items.length ? (
                   day.items.map((item) => (
-                    <details key={item.key} className="training-lookback-item">
-                      <summary>
-                        <strong>
-                          {item.title}
-                          {item.labelPrompt ? <em className="training-lookback-tag">Label</em> : null}
-                        </strong>
-                        {item.chips.length ? <span>{item.chips.join(" · ")}</span> : null}
-                        {item.status ? <span>{item.status}</span> : null}
-                      </summary>
+                    <SheetRow
+                      key={item.key}
+                      title={item.title}
+                      summary={
+                        <span className="training-lookback-item">
+                          <strong>
+                            {item.title}
+                            {item.labelPrompt ? <em className="training-lookback-tag">Label</em> : null}
+                          </strong>
+                          {item.chips.length ? <span>{item.chips.join(" · ")}</span> : null}
+                          {item.status ? <span>{item.status}</span> : null}
+                        </span>
+                      }
+                    >
                       <div className="training-lookback-body">
+                        {item.chips.length || item.status ? <span className="training-workout-detail">{[item.chips.join(" · "), item.status].filter(Boolean).join(" · ")}</span> : null}
                         {item.detail ? <span className="training-workout-detail">{item.detail}</span> : null}
                         {item.zones ? <WorkoutZones minutes={item.zones} /> : null}
                         {item.labelPrompt && item.fitbitId ? (
@@ -416,7 +422,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                           />
                         ) : null}
                       </div>
-                    </details>
+                    </SheetRow>
                   ))
                 ) : (
                   <p className="rest">{day.date === today ? "Nothing yet" : "Rest"}</p>

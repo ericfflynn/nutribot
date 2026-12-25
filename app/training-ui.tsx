@@ -107,7 +107,7 @@ export function LabelButton({
   if (!picking) {
     return (
       <span className="label-actions">
-        <button type="button" className="pill-button" onClick={() => setPicking(true)}>
+        <button type="button" className="pill-button" data-sheet-expand onClick={() => setPicking(true)}>
           Label
         </button>
         <button type="button" className="pill-button" onClick={() => openChat(prompt)}>
@@ -449,6 +449,7 @@ export function WorkoutEditor({
       <button
         type="button"
         className="text-button workout-edit-toggle"
+        data-sheet-expand
         onClick={() => {
           reset();
           setEditing(true);

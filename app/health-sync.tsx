@@ -61,7 +61,7 @@ export function HealthSync({ owner }: { owner: boolean }) {
     return () => document.removeEventListener("visibilitychange", opened);
   }, [run]);
 
-  // Pull to refresh from the top of the page (not inside the chat sheet).
+  // Pull to refresh from the top of the page (not inside the chat or a sheet).
   const pullRef = useRef(0);
   useEffect(() => {
     let startY: number | null = null;
@@ -70,7 +70,7 @@ export function HealthSync({ owner }: { owner: boolean }) {
       setPull(value);
     };
     const start = (event: TouchEvent) => {
-      const inSheet = event.target instanceof Element && event.target.closest(".chat-backdrop");
+      const inSheet = event.target instanceof Element && event.target.closest(".chat-backdrop, .bottom-sheet-backdrop");
       startY = window.scrollY <= 0 && !inSheet ? event.touches[0].clientY : null;
     };
     const move = (event: TouchEvent) => {
