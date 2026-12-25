@@ -15,7 +15,7 @@ import { ScoreSummary, type Score } from "./score-summary";
 import { TodayCheckin } from "./today-checkin";
 import { listZoneEstimates } from "@/lib/health/zone-estimate";
 import { EntryCard } from "./entry-card";
-import { AppShell, GoalsForm, Login } from "./shared-ui";
+import { AppShell, Login } from "./shared-ui";
 import { getSessionUser } from "@/lib/auth";
 import { addDays, currentWeekToDate, isValidLocalDate, localDateTime, rollingDateWindow, todayLocalDate } from "@/lib/dates";
 import { getBodyState, listSickDates } from "@/lib/body-state/load";
@@ -839,7 +839,6 @@ export default async function Home({ searchParams }: PageProps) {
         <SyncNote run={lastRun} />
       </div>
 
-      <GoalsForm goals={isToday ? goals : await getUserGoals(user.name)} redirectDate={date} />
 
     </AppShell>
   );

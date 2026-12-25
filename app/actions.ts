@@ -258,6 +258,11 @@ export async function saveGoalsAction(formData: FormData) {
 
   await saveUserGoals(user.name, goals);
   revalidatePath("/");
+  // The form lives on Profile since Dec 25, 2026.
+  if (formData.get("returnTo") === "/profile") {
+    revalidatePath("/profile");
+    redirect("/profile");
+  }
   redirect(todayPath(redirectDate));
 }
 

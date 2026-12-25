@@ -37,6 +37,11 @@ export function weekdayOf(date: string) {
   return new Date(`${date}T12:00:00Z`).getUTCDay();
 }
 
+// The Monday of a date's week.
+export function mondayOf(date: string) {
+  return addDays(date, -((weekdayOf(date) + 6) % 7));
+}
+
 export function addDays(entryDate: string, days: number) {
   const date = new Date(`${entryDate}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);

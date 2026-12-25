@@ -168,7 +168,7 @@ export function AppShell({
   );
 }
 
-export function GoalsForm({ goals, redirectDate }: { goals: Goals; redirectDate?: string }) {
+export function GoalsForm({ goals, redirectDate, returnTo }: { goals: Goals; redirectDate?: string; returnTo?: string }) {
   return (
     <details className="panel goals-disclosure">
       <summary>
@@ -183,6 +183,7 @@ export function GoalsForm({ goals, redirectDate }: { goals: Goals; redirectDate?
       </summary>
       <form className="goals-form" action={saveGoalsAction}>
         {redirectDate ? <input type="hidden" name="redirectDate" value={redirectDate} /> : null}
+        {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
         <label>
           <span>Calories</span>
           <input name="calories" type="number" min="1" step="1" defaultValue={goals.calories} />

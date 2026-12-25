@@ -1,10 +1,10 @@
 import { ProfileView } from "../profile-ui";
-import { AppShell, Login } from "../shared-ui";
+import { AppShell, GoalsForm, Login } from "../shared-ui";
 import { getSessionUser } from "@/lib/auth";
 import { todayLocalDate } from "@/lib/dates";
 import { getProfile, listProfileVersions } from "@/lib/profile";
 import { dueSections } from "@/lib/profile-core";
-import { getPool } from "@/lib/supabase";
+import { getPool, getUserGoals } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,7 @@ export default async function ProfilePage() {
   const today = todayLocalDate();
   const db = getPool();
   const [entries, versions] = db ? await Promise.all([getProfile(db, user.name), listProfileVersions(db, user.name)]) : [[], []];
+  const goals = db ? await getUserGoals(user.name, db) : null;
 
   return (
     <AppShell user={user} date={today} active="profile" title="Profile">
@@ -26,6 +27,8 @@ export default async function ProfilePage() {
         due={dueSections(entries, today)}
         versions={versions}
       />
+      {/* Daily nutrition targets, moved here from Today (Dec 25, 2026). */}
+      {goals ? <GoalsForm goals={goals} returnTo="/profile" /> : null}
     </AppShell>
   );
 }

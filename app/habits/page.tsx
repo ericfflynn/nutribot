@@ -1,31 +1,25 @@
 import { ChatPromptButton } from "../chat-sheet";
 import { HabitEditor } from "../habit-editor";
-import { HabitGrid, LogToday } from "../habit-logger";
+import { HabitGrid } from "../habit-logger";
 import { HabitsMore } from "../habits-more";
 import { JournalHistory } from "../journal-ui";
 import { RemindersCard } from "../reminders-toggle";
 import { AppShell, Login } from "../shared-ui";
 import { getSessionUser } from "@/lib/auth";
-import { addDays, rollingDateWindow, todayLocalDate } from "@/lib/dates";
-import { describeDays, describeGoal, habitStreaks, habitTotal, listHabitLogs, listHabits, scaleGuideLines, type Habit } from "@/lib/habits";
+import { addDays, mondayOf, todayLocalDate } from "@/lib/dates";
+import { describeDays, describeGoal, habitStreaks, listHabitLogs, listHabits, scaleGuideLines, type Habit } from "@/lib/habits";
 import { listJournalEntries } from "@/lib/journal";
 import { listReminders, remindersSentOn, vapidPublicKey } from "@/lib/reminders";
 import { getPool } from "@/lib/supabase";
-import { weekStartOf } from "@/lib/workouts";
 
 export const dynamic = "force-dynamic";
 
-// The grid pages back 12 weeks; streaks read up to a year.
-const WINDOW_DAYS = 84;
+// The grid pages back 12 calendar weeks, Monday to Sunday; streaks read up
+// to a year.
+const WINDOW_WEEKS = 12;
 const STREAK_DAYS = 365;
 // Journal entries loaded for tag filters and patterns.
 const JOURNAL_DAYS = 90;
-
-const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-
-function formatDay(date: string) {
-  return dayFormat.format(new Date(`${date}T00:00:00Z`));
-}
 
 function describeMeasure(habit: Habit) {
   const measure =
@@ -51,7 +45,8 @@ export default async function HabitsPage() {
     );
   }
 
-  const days = rollingDateWindow(today, WINDOW_DAYS);
+  const firstMonday = addDays(mondayOf(today), -7 * (WINDOW_WEEKS - 1));
+  const days = Array.from({ length: WINDOW_WEEKS * 7 }, (_, index) => addDays(firstMonday, index));
   const [allHabits, logs, journal, reminders, sent] = await Promise.all([
     listHabits(db, user.name, true),
     listHabitLogs(db, user.name, addDays(today, -(STREAK_DAYS - 1)), today),
@@ -63,39 +58,14 @@ export default async function HabitsPage() {
   const archived = allHabits.filter((habit) => !habit.active);
   const streaks = Object.fromEntries(habits.map((habit) => [habit.id, habitStreaks(habit, logs, addDays(today, -(STREAK_DAYS - 1)), today)]));
   const gridLogs = logs.filter((log) => log.date >= days[0]);
-  // This week (Monday through today) and all of last week, per habit.
-  const weekStart = weekStartOf(today);
-  const weekTotals = habits.map((habit) => ({
-    habit,
-    now: habitTotal(habit, logs, weekStart, today),
-    last: habitTotal(habit, logs, addDays(weekStart, -7), addDays(weekStart, -1))
-  }));
   const habitReminder = new Map(
     reminders.filter((reminder) => reminder.kind === "habit").map((reminder) => [reminder.habitId, reminder.hour])
   );
 
   return (
     <AppShell user={user} date={today} active="habits" title="Habits">
-      {habits.length ? <LogToday habits={habits} logs={gridLogs} today={today} /> : null}
-
-      {habits.length ? <HabitGrid habits={habits} days={days} logs={gridLogs} streaks={streaks} /> : null}
-
       {habits.length ? (
-        <section className="card" aria-label="This week">
-          <div className="card-heading">
-            <h2 className="card-title">This week</h2>
-            <span className="habit-totals-note">Since Monday</span>
-          </div>
-          <ul className="habit-totals">
-            {weekTotals.map(({ habit, now, last }) => (
-              <li key={habit.id}>
-                <span>{habit.name}</span>
-                <strong>{now}</strong>
-                <small>last week {last.toLowerCase()}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <HabitGrid habits={habits} days={days} today={today} logs={gridLogs} streaks={streaks} reminderHours={Object.fromEntries(habitReminder)} />
       ) : null}
 
       <HabitsMore

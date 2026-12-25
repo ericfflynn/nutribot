@@ -551,18 +551,28 @@ export function formatHabitAmount(habit: Pick<Habit, "measure" | "unit">, amount
   return `${amount} ${unit ?? ""}`.trim();
 }
 
-// A habit's total over some days, for the Habits tab's This week card
-// (Dec 13, 2026): "5 drinks", "3h 20m", "2 days" for intensity habits (days
-// used), "None" when every logged day was none, "Not logged" when nothing was.
-export function habitTotal(habit: Habit, logs: readonly HabitLog[], from: string, to: string) {
+// A habit's amount over some days as a number: minutes, its unit, or days
+// used for intensity habits; null when nothing was logged (Dec 25, 2026: the
+// Habits tab's total column and a habit's weekly chart).
+export function habitAmount(habit: Habit, logs: readonly HabitLog[], from: string, to: string): number | null {
   const days: HabitDay[] = [];
   for (let date = from; date <= to; date = shiftDay(date, 1)) {
     days.push(summarizeHabitDay([habit], date, logs.filter((log) => log.date === date && log.habitId === habit.id))[0]);
   }
   const used = days.filter((day) => day.status === "used");
-  if (!used.length) return days.some((day) => day.status === "none") ? "None" : "Not logged";
-  if (habit.measure === "intensity") return `${used.length} ${used.length === 1 ? "day" : "days"}`;
-  return formatHabitAmount(habit, used.reduce((sum, day) => sum + day.level, 0));
+  if (!used.length) return days.some((day) => day.status === "none") ? 0 : null;
+  if (habit.measure === "intensity") return used.length;
+  return used.reduce((sum, day) => sum + day.level, 0);
+}
+
+// The same as text: "5 drinks", "3h 20m", "2 days" for intensity habits,
+// "None" when every logged day was none, "Not logged" when nothing was.
+export function habitTotal(habit: Habit, logs: readonly HabitLog[], from: string, to: string) {
+  const amount = habitAmount(habit, logs, from, to);
+  if (amount == null) return "Not logged";
+  if (amount === 0) return "None";
+  if (habit.measure === "intensity") return `${amount} ${amount === 1 ? "day" : "days"}`;
+  return formatHabitAmount(habit, amount);
 }
 
 function shiftDay(date: string, days: number) {

@@ -3573,7 +3573,137 @@ button.fab {
 }
 
 .habit-grid {
-  grid-template-columns: 104px minmax(0, 1fr) 32px;
+  grid-template-columns: 92px minmax(0, 1fr) 68px;
+}
+
+/* Days still to come this week */
+.habit-cell.future {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The amount over the week shown, and the week before under it */
+.habit-total {
+  display: grid;
+  line-height: 1.2;
+}
+
+.habit-total small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* HabitSheet (app/habit-sheet.tsx) */
+.habit-sheet-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.habit-sheet-stats div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.habit-sheet-stats span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.habit-sheet-stats strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-sheet-chart {
+  display: grid;
+  gap: 6px;
+}
+
+.habit-sheet-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.habit-sheet-chart-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.habit-sheet-chart-head span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.habit-sheet-chart-head i {
+  width: 16px;
+  border-top: 1.5px dashed var(--muted);
+}
+
+.habit-sheet-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  border-bottom: 0.5px solid var(--line);
+}
+
+.habit-sheet-bars span {
+  flex: 1;
+  border-radius: 5px 5px 0 0;
+  background: var(--status-ok);
+}
+
+.habit-sheet-bars span.met { background: var(--status-good); }
+.habit-sheet-bars span.miss-1 { background: var(--status-watch); }
+.habit-sheet-bars span.miss-3 { background: var(--status-low); }
+
+.habit-sheet-bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed var(--muted);
+}
+
+.habit-sheet-labels {
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.habit-sheet-labels span {
+  flex: 1;
+}
+
+.habit-sheet-rule {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--line);
+  font-size: 15px;
+}
+
+.habit-sheet-rule small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.habit-sheet-rule ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* Week pages show 7 days, not the training grid's 14. */
