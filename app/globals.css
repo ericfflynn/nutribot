@@ -5469,7 +5469,11 @@ details[open] .journal-preview {
   display: none;
 }
 
+/* relative: an absolute child (the body map's visually-hidden list) is placed
+   inside its slide, not off the page's right edge, which made the page wider
+   and let the phone zoom out (Dec 16, 2026, feedback e6e87010). */
 .swipe-gallery-slide {
+  position: relative;
   display: grid;
   flex: 0 0 100%;
   min-width: 0;
