@@ -2,6 +2,13 @@
 
 Product and design decisions, newest first. One entry per decision: what was decided, why, and what it replaced or ruled out. Add an entry whenever the owner settles something that future work should follow; link the doc that holds the detail. Data shapes live in their specs ([body-state.md](body-state.md) keeps the body state's schema versions); this log says why they are what they are.
 
+## 2026-12-25
+
+### The morning call is made when the app opens, and pull to refresh
+- **Decided:** opening the app syncs and makes the morning call, with "Making today's call" in the title bar. No sleep yet means Fitbit hasn't synced: Today says so and asks for a pull to refresh, and the pull makes the call either way (no sleep then means the watch wasn't worn). Pull down from the top replaces the Refresh button ([body-state.md](body-state.md#the-call)).
+- **Why:** the owner found crons + a watcher + an 11 am no-sleep fallback overcomplicated; on Dec 19 the call waited until 11:05 (feedback 7bcfa371, 208cb629).
+- **Instead of:** making the call after cron syncs, waiting until 11 am without sleep, a Refresh button at the bottom of Today.
+
 ## 2026-12-10
 
 ### Lift progress: estimated max against the goal, goals kept over time

@@ -559,15 +559,16 @@ export async function saveDailyCall(
   );
 }
 
-// The morning call is made from this hour, once last night's sleep is in;
-// from LATE_HOUR without it. The owner wants it ready at 7.
+// The morning call is made from this hour, when the app opens (Dec 25, 2026:
+// no cron, no waiting until 11). No sleep yet usually means Fitbit hasn't
+// synced, so the first try asks the owner to sync and pull to refresh; the
+// pull (withoutSleep) makes it anyway, with sleep and recovery unknown.
 const CALL_FROM_HOUR = 5;
-const LATE_HOUR = 11;
 
-// Makes today's call once, after a sync: claimed in reminder_sends ('daily_call')
-// so two syncs at once don't both run Claude. Posts the brief as the first
+// Makes today's call once: claimed in reminder_sends ('daily_call') so two
+// requests at once don't both run Claude. Posts the brief as the first
 // message of today's chat. Returns what happened.
-export async function ensureDailyCall(db: Pool, userName: string) {
+export async function ensureDailyCall(db: Pool, userName: string, { withoutSleep = false } = {}) {
   const now = localDateTime();
   const date = now.slice(0, 10);
   // Yesterday's chat, summarized before the call reads it (lib/chat-summaries.ts).
@@ -577,7 +578,7 @@ export async function ensureDailyCall(db: Pool, userName: string) {
   if (await getDailyCall(db, userName, date)) return { status: "already made" };
   const sources = await loadBodySources(db, userName, date);
   const state = buildBodyState(sources, date, { trigger: "morning" });
-  if (state.physical.sleep.minutes == null && hour < LATE_HOUR) return { status: "waiting for sleep" };
+  if (state.physical.sleep.minutes == null && !withoutSleep) return { status: "no sleep" };
   const { rows } = await db.query(
     `insert into public.reminder_sends (user_name, local_date, kind) values ($1, $2::date, 'daily_call') on conflict do nothing returning 1`,
     [userName, date]

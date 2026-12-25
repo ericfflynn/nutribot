@@ -13,9 +13,7 @@ import { NutritionCard } from "./nutrition-toggle";
 import { DayStrip, type StripDay } from "./day-strip";
 import { ScoreSummary, type Score } from "./score-summary";
 import { TodayCheckin } from "./today-checkin";
-import { CallWatcher } from "./call-watcher";
 import { listZoneEstimates } from "@/lib/health/zone-estimate";
-import { RefreshButton } from "./refresh-button";
 import { EntryCard } from "./entry-card";
 import { AppShell, GoalsForm, Login } from "./shared-ui";
 import { getSessionUser } from "@/lib/auth";
@@ -762,8 +760,15 @@ export default async function Home({ searchParams }: PageProps) {
       {isToday && checkinReady && !answered ? (
         <TodayCheckin key={checkinKind} date={date} kind={checkinKind} kicker={checkin.kicker} headline={"headline" in checkin ? checkin.headline : null} recap={evening ? null : (dailyCall?.recap ?? null)} text={checkin.text} ask={"ask" in checkin ? checkin.ask : null} call={checkin.call} replies={checkin.replies} allowMore={!evening} />
       ) : null}
-      {/* The morning card shows once the call is made; this asks for it and refreshes. */}
-      {isToday && !evening && !checkinReady && !answered && isHealthOwner ? <CallWatcher /> : null}
+      {/* No sleep yet usually means Fitbit hasn't synced; a pull makes the call anyway (HealthSync). */}
+      {isToday && !evening && !checkinReady && !answered && isHealthOwner && body.physical.sleep.minutes == null && Number(localDateTime().slice(11, 13)) >= 5 ? (
+        <section className="card checkin-prompt" aria-label="Morning">
+          <div className="checkin-prompt-head">
+            <span>Morning</span>
+          </div>
+          <p>No sleep yet. Sync the Fitbit app, then pull down to refresh.</p>
+        </section>
+      ) : null}
 
       <ScoreSummary
         scores={scores}
@@ -831,7 +836,6 @@ export default async function Home({ searchParams }: PageProps) {
 
       <div className="sync-bar">
         <SyncNote run={lastRun} />
-        <RefreshButton />
       </div>
 
       <GoalsForm goals={goals} redirectDate={date} />

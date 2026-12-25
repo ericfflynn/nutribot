@@ -939,6 +939,36 @@ button {
   height: 13px;
 }
 
+/* Pull to refresh (HealthSync): a spinner that follows the finger down */
+.pull-refresh {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 6px rgba(23, 32, 26, 0.18);
+  pointer-events: none;
+}
+
+.desktop-refresh {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .desktop-refresh {
+    display: inline;
+  }
+}
+
+.pull-refresh .spinner.still {
+  animation: none;
+}
+
 .spinner.dark {
   border-color: rgba(23, 32, 26, 0.25);
   border-top-color: var(--ink);

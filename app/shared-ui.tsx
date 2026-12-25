@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { loginAction, logoutAction, saveGoalsAction } from "./actions";
 import type { Goals } from "@/lib/goals";
 import { ChatSheet } from "./chat-sheet";
-import { HealthAutoSync } from "./refresh-button";
+import { HealthSync } from "./health-sync";
 import { getAllowedUsers, type SessionUser } from "@/lib/auth";
 import { todayLocalDate } from "@/lib/dates";
 
@@ -139,7 +139,7 @@ export function AppShell({
           <h1>{title}</h1>
         </div>
         <div className="app-titlebar-actions">
-          {user.name === process.env.GOOGLE_HEALTH_USER ? <HealthAutoSync /> : null}
+          <HealthSync owner={user.name === process.env.GOOGLE_HEALTH_USER} />
           {headerAction}
           <form action={logoutAction}>
             <button className="text-button" type="submit">

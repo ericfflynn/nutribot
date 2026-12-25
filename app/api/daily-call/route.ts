@@ -11,18 +11,19 @@ export const maxDuration = 300;
 const WAIT_MS = 150_000;
 const POLL_MS = 4_000;
 
-// Today's morning card waits on this: it makes the day's call if it's due
-// and missing, or waits for one another request (or the cron) is making, and
-// answers once there is one, so the page can refresh and show it.
-export async function POST() {
+// Asked after each sync from the app (HealthSync in app/health-sync.tsx):
+// makes today's call if it's due and missing, or waits for the one in
+// progress. { withoutSleep: true } (pull to refresh) makes it with no sleep.
+export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ ready: false }, { status: 401 });
   const db = getPool();
   if (!db || user.name !== process.env.GOOGLE_HEALTH_USER) return Response.json({ ready: false });
+  const body = (await request.json().catch(() => ({}))) as { withoutSleep?: boolean };
   const date = localDateTime().slice(0, 10);
   let result: { status: string };
   try {
-    result = await ensureDailyCall(db, user.name);
+    result = await ensureDailyCall(db, user.name, { withoutSleep: body.withoutSleep === true });
   } catch {
     console.error("daily call failed");
     return Response.json({ ready: false });
@@ -34,7 +35,7 @@ export async function POST() {
     }
   }
   const ready = (await getDailyCall(db, user.name, date)) != null;
-  if (ready) revalidatePath("/");
-  // making: another request is still making it, so the page asks again.
-  return Response.json({ ready, making: !ready && result.status === "in progress" });
+  const made = result.status === "made" || (result.status === "in progress" && ready);
+  if (made) revalidatePath("/");
+  return Response.json({ ready, made });
 }

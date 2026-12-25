@@ -9,7 +9,6 @@ import { addDays, isValidLocalDate, todayLocalDate } from "@/lib/dates";
 import { refreshBodyStates } from "@/lib/body-state/store";
 import { MAX_ZONE_GOAL, parseGoals } from "@/lib/goals";
 import { parseMacroObject } from "@/lib/macros";
-import { syncRecentHealth } from "@/lib/health/recent-sync";
 import type { Draft } from "@/lib/brain";
 import type { JournalDraft } from "@/lib/brain-checkin";
 import type { PoolClient } from "pg";
@@ -345,17 +344,6 @@ export async function undoWaterAction(formData: FormData) {
   }
   await removeLastWaterEntry(user.name, getFormDate(formData));
   refreshBodyLater(user.name, getFormDate(formData));
-  revalidatePath("/");
-}
-
-// Manual "Refresh" on Today: the same light sync the scheduled jobs run.
-export async function refreshHealthAction() {
-  const user = await getSessionUser();
-  if (!user) {
-    redirect("/");
-  }
-  // Don't stack syncs from repeated taps.
-  await syncRecentHealth(user.name, "2 minutes", true);
   revalidatePath("/");
 }
 
