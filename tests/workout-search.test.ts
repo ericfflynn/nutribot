@@ -24,6 +24,8 @@ test("workout lookup filters and sorts across the whole history", () => {
   assert.deepEqual(ids({ sort: "hardest", limit: 1 }), ["w4"]);
   assert.deepEqual(ids({ unlabeledOnly: true, limit: 10 }), ["w2", "w1"]);
   assert.equal(findWorkouts(workouts, sessions, [], { limit: 2 }).total, 5);
+  const pilates = logged("p", "2026-12-05", { workoutType: "pilates", muscleGroups: ["Core"], matchStatus: "untracked" });
+  assert.deepEqual(findWorkouts([], [...sessions, pilates], [], { muscle: "Hips", limit: 5 }).rows.map((row) => row.session!.id), ["p"]);
 });
 
 const hit = (muscleGroups: TrainedSession["muscleGroups"], workoutType?: TrainedSession["workoutType"], rpe = 2): TrainedSession => ({ date: "2026-12-30", muscleGroups, muscleIntensity: {}, rpe, workoutType });

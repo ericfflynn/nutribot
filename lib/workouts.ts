@@ -243,7 +243,7 @@ function hitsOf<S extends TrainedSession>(sessions: readonly S[], muscle: Tracke
     // Pilates works the groin and hips whatever was listed (the owner, Dec 19, 2026).
     const name =
       session.muscleGroups.find((item) => item === groupOf(muscle) || musclesOf(item).includes(muscle)) ??
-      (session.workoutType === "pilates" && isHipMuscle(muscle) ? HIP_GROUP : undefined);
+      (session.workoutType === "pilates" && groupOf(muscle) === HIP_GROUP ? HIP_GROUP : undefined);
     if (ago < 0 || !name) return [];
     const intensity = intensityOf(session, name);
     const rules = INTENSITY_RULES[intensity];
