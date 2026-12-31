@@ -1276,6 +1276,81 @@ export async function updateWorkoutSession(
   return (rowCount ?? 0) > 0;
 }
 
+// The saved workout a chat edit corrects, as it was when the draft was made.
+export type WorkoutEditTarget = {
+  id: string;
+  date: string;
+  name: string;
+  rpe: number | null;
+  durationMin: number | null;
+  countsAs: TagKind[] | null;
+  matchStatus: WorkoutSession["matchStatus"];
+  healthRecordKey: string | null;
+  linkedBy: "auto" | "user" | null;
+};
+
+export async function getWorkoutEditTarget(db: Pick<Pool, "query">, userName: string, id: string): Promise<WorkoutEditTarget | null> {
+  const { rows } = await db.query<WorkoutEditTarget>(
+    `
+    select id::text as "id", entry_date::text as "date", name, rpe::float8 as "rpe", duration_min as "durationMin",
+      counts_as as "countsAs", match_status as "matchStatus", health_record_key as "healthRecordKey", linked_by as "linkedBy"
+    from public.workout_sessions
+    where user_name = $1 and id::text = $2
+    `,
+    [userName, id]
+  );
+  return rows[0] ?? null;
+}
+
+// The saved workout a new draft would repeat: same day, type and muscles. A
+// correction made after Save became a second workout this way (Dec 30, 2026),
+// counting its points, split and zone minutes twice.
+export function repeatedSession(
+  draft: Pick<WorkoutSession, "date" | "workoutType" | "muscleGroups">,
+  sessions: readonly WorkoutSession[]
+): WorkoutSession | null {
+  const key = (muscles: readonly string[]) => [...muscles].sort().join("|");
+  return (
+    sessions.find(
+      (item) => item.date === draft.date && item.workoutType === draft.workoutType && key(item.muscleGroups) === key(draft.muscleGroups)
+    ) ?? null
+  );
+}
+
+// A chat edit: the whole corrected workout replaces the saved one, in place.
+export async function overwriteWorkoutSession(db: Pick<Pool, "query">, userName: string, id: string, input: WorkoutSessionInput) {
+  const status = input.untracked ? "untracked" : input.healthRecordKey ? "linked" : "pending";
+  const { rowCount } = await db.query(
+    `
+    update public.workout_sessions
+    set entry_date = $3::date, name = $4, workout_type = $5, muscle_groups = $6, rpe = $7, duration_min = $8,
+      match_status = $9, health_record_key = $10, linked_by = $11, time_hint_start = $12::time, time_hint_end = $13::time,
+      raw_text = $14, notes = $15, muscle_intensity = $16::jsonb, counts_as = $17
+    where id = $1 and user_name = $2
+    `,
+    [
+      id,
+      userName,
+      input.date,
+      input.name,
+      input.workoutType,
+      input.muscleGroups,
+      input.rpe,
+      input.durationMin,
+      status,
+      status === "linked" ? input.healthRecordKey : null,
+      status === "linked" ? input.linkedBy : null,
+      input.timeHint?.start ?? null,
+      input.timeHint?.end ?? null,
+      input.rawText,
+      input.notes || null,
+      JSON.stringify(cleanIntensity(input.muscleIntensity, input.muscleGroups)),
+      cleanTags(input.countsAs, input.workoutType, input.muscleGroups)
+    ]
+  );
+  return (rowCount ?? 0) > 0;
+}
+
 export async function deleteWorkoutSession(db: Pick<Pool, "query">, userName: string, id: string) {
   const { rowCount } = await db.query(`delete from public.workout_sessions where id = $1 and user_name = $2`, [
     id,

@@ -73,7 +73,7 @@ function DraftActions({
 }) {
   // Drafts that change something saved instead of adding to it.
   const isEdit =
-    ((draft.type === "meal" || draft.type === "journal") && Boolean(draft.edits)) ||
+    ((draft.type === "meal" || draft.type === "workout" || draft.type === "journal") && Boolean(draft.edits)) ||
     (draft.type === "habits" && Boolean(draft.replaces_logs?.length));
   if (draft.saved_id) return <p className="draft-status saved">{isEdit ? "Updated" : "Saved"}</p>;
   if (draft.discarded) return <p className="draft-status">Discarded</p>;
@@ -168,6 +168,7 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
     <div className="draft-card">
       <div className="draft-head">
         <span className="draft-kind">
+          {draft.edits ? "Edit · " : ""}
           {(WORKOUT_TYPE_LABELS[draft.workout_type] ?? "workout").toLowerCase()}
           {day ? ` · ${day}` : ""}
           {draft.counts_as?.length ? ` · counts as ${draft.counts_as.join(" + ")}` : ""}
@@ -175,6 +176,14 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
         <strong>{draft.rpe != null ? `RPE ${draft.rpe}` : "RPE ?"}</strong>
       </div>
       <p className="draft-title">{draft.name}</p>
+      {draft.edits ? (
+        <p className="draft-edit-note">
+          Replaces your saved {draft.edits.name}
+          {draft.edits.date !== draft.date ? ` on ${dayLabel(draft.edits.date, "") ?? draft.edits.date}` : ""}
+          {draft.edits.durationMin ? ` · ${draft.edits.durationMin} min` : ""}
+          {draft.edits.rpe != null ? ` · RPE ${draft.edits.rpe}` : ""}
+        </p>
+      ) : null}
       <div className="draft-chips">
         {describeMuscles(draft.muscle_groups, draft.muscle_intensity).map((group) => (
           <span key={group}>{group}</span>

@@ -72,6 +72,7 @@ import {
   groupsOf,
   normalizeMuscles,
   listFitbitWorkouts,
+  overwriteWorkoutSession,
   saveWorkoutSession,
   setWorkoutIgnored,
   updateWorkoutSession,
@@ -365,6 +366,7 @@ function draftDate(draft: Draft): string | null {
     case "ailment":
       return [draft.ailment.started_on, ...draft.days.map((day) => day.date)].sort()[0];
     case "workout":
+      return draft.edits && draft.edits.date < draft.date ? draft.edits.date : draft.date;
     case "habits":
     case "ignore":
       return draft.date;
@@ -496,10 +498,10 @@ export async function saveDraftAction(
           if (fitbitWorkoutId) {
             const workouts = await listFitbitWorkouts(client, user.name, stored.date, stored.date);
             const chosen = workouts.find((w) => w.id === fitbitWorkoutId);
-            if (!chosen || chosen.sessionId) throw new Error("That watch workout isn't available.");
+            if (!chosen || (chosen.sessionId && chosen.sessionId !== stored.edits?.id)) throw new Error("That watch workout isn't available.");
           }
         }
-        savedId = await saveWorkoutSession(client, user.name, {
+        const input = {
           date: stored.date,
           rawText: stored.raw_text,
           name: stored.name,
@@ -514,7 +516,14 @@ export async function saveDraftAction(
           untracked: stored.untracked,
           healthRecordKey,
           linkedBy
-        });
+        };
+        if (stored.edits) {
+          if (!(await overwriteWorkoutSession(client, user.name, stored.edits.id, input))) throw new Error("That workout no longer exists.");
+          savedId = stored.edits.id;
+        } else {
+          savedId = await saveWorkoutSession(client, user.name, input);
+        }
+        revalidatePath("/training");
         saved = { ...stored, linked_by: linkedBy, saved_id: savedId };
       }
       return { draft: saved, result: saved };

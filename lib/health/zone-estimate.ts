@@ -46,6 +46,37 @@ export function estimateZones(
   return { minutes, duration, basis: `From your ${tier.items.length} ${tier.label} with the watch; ${length}.` };
 }
 
+// The owner's logged watch workouts with zone minutes, the 180 days to `to`.
+async function watchedHistory(db: Pick<Pool, "query">, userName: string, to: string): Promise<WatchedWorkout[]> {
+  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; light: number; moderate: number; vigorous: number; peak: number }>(
+    `
+    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes,
+      coalesce(w.hr_light_minutes, 0)::int as light, coalesce(w.hr_moderate_minutes, 0)::int as moderate,
+      coalesce(w.hr_vigorous_minutes, 0)::int as vigorous, coalesce(w.hr_peak_minutes, 0)::int as peak
+    from public.workout_sessions s
+    join public.health_workouts w on w.user_name = s.user_name and w.id = s.health_record_key
+    where s.user_name = $1 and s.match_status = 'linked' and s.entry_date >= $2::date and s.entry_date <= $3::date
+      and w.active_minutes > 0 and w.hr_moderate_minutes is not null
+    `,
+    [userName, addDays(to, -HISTORY_DAYS), to]
+  );
+  return history.map((row) => ({
+    workoutType: row.workoutType,
+    rpe: row.rpe,
+    minutes: row.minutes,
+    zones: { light: row.light, moderate: row.moderate, vigorous: row.vigorous, peak: row.peak }
+  }));
+}
+
+// One workout's estimate, for the chat to report while drafting it.
+export async function estimateWorkoutZones(
+  db: Pick<Pool, "query">,
+  userName: string,
+  workout: { date: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null }
+): Promise<ZoneEstimate | null> {
+  return estimateZones(workout, await watchedHistory(db, userName, workout.date));
+}
+
 // Workouts logged without the watch between two dates, each with its
 // estimate, shaped like watch workouts so they add into the week's zones.
 // `estimate` holds how it was worked out; an `estimated` id prefix keeps them
@@ -60,24 +91,7 @@ export async function listZoneEstimates(db: Pick<Pool, "query">, userName: strin
     [userName, from, to]
   );
   if (!untracked.length) return [];
-  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; light: number; moderate: number; vigorous: number; peak: number }>(
-    `
-    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes,
-      coalesce(w.hr_light_minutes, 0)::int as light, coalesce(w.hr_moderate_minutes, 0)::int as moderate,
-      coalesce(w.hr_vigorous_minutes, 0)::int as vigorous, coalesce(w.hr_peak_minutes, 0)::int as peak
-    from public.workout_sessions s
-    join public.health_workouts w on w.user_name = s.user_name and w.id = s.health_record_key
-    where s.user_name = $1 and s.match_status = 'linked' and s.entry_date >= $2::date and s.entry_date <= $3::date
-      and w.active_minutes > 0 and w.hr_moderate_minutes is not null
-    `,
-    [userName, addDays(to, -HISTORY_DAYS), to]
-  );
-  const watched: WatchedWorkout[] = history.map((row) => ({
-    workoutType: row.workoutType,
-    rpe: row.rpe,
-    minutes: row.minutes,
-    zones: { light: row.light, moderate: row.moderate, vigorous: row.vigorous, peak: row.peak }
-  }));
+  const watched = await watchedHistory(db, userName, to);
   return untracked.flatMap((session) => {
     const estimate = estimateZones(session, watched);
     if (!estimate) return [];

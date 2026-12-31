@@ -31,6 +31,10 @@ One row per logged workout, whether Fitbit saw it or not. Definition in `supabas
 
 Matching rules are in [brain.md](brain.md#matching-workouts-to-fitbit).
 
+### Zone minutes for untracked workouts
+
+A workout logged without the watch (`untracked`) gets an estimate of its heart rate zone minutes (`lib/health/zone-estimate.ts`, December 13, 2026): the owner's watch workouts of the same type at RPE within 1 give minutes per zone per minute, times the stated or usual length. Estimates count in the week's zone totals and goals on Today and Training, the call, the recap and the chat's `get_health`; the Training zone card says when a total includes them. They are worked out when read, never stored. It estimates zone minutes only, not bpm, strain or calories. More in [body-state.md](body-state.md).
+
 ## Muscle groups
 
 Picked group first, then specific muscles (`MUSCLES` in `lib/workouts.ts`):

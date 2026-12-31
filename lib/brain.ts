@@ -25,6 +25,7 @@ import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
 import { listHealthDays, listHealthWorkouts } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
+import { estimateWorkoutZones } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
@@ -55,6 +56,9 @@ import {
   chooseMatch,
   listFitbitWorkouts,
   listWorkoutSessions,
+  getWorkoutEditTarget,
+  repeatedSession,
+  type WorkoutEditTarget,
   type FitbitWorkout,
   type MatchResult,
   type MuscleIntensity,
@@ -110,6 +114,8 @@ export type WorkoutDraft = {
   match: MatchResult;
   // "user" when the owner or their message picked the Fitbit workout.
   linked_by: "auto" | "user" | null;
+  // Set when saving overwrites a saved workout instead of adding one.
+  edits?: WorkoutEditTarget | null;
   saved_id: string | null;
   discarded?: boolean;
 };
@@ -277,7 +283,7 @@ function logRules(): Record<RuleArea, string> {
     meals: `## Drafts
 - Call draft_meal once per meal and draft_workout once per separate activity. "Back and bis, then a 20 min run" is two workouts, because the watch records two.
 - A draft is a review card, not a saved record. Never say "logged" or "saved". Say the draft is ready to review, and mention anything worth checking.
-- To change an open draft, call the same tool again with replaces set to its id. Drafts in saved_drafts are already saved: change those through edits (meals, journal) or replace_logs (habits), never by drafting them again.
+- To change an open draft, call the same tool again with replaces set to its id. Drafts in saved_drafts are already saved: change those through edits (meals, workouts, journal) or replace_logs (habits), never by drafting them again.
 - A message can hold several meals and workouts, or none.
 
 ## Meals
@@ -302,7 +308,7 @@ function logRules(): Record<RuleArea, string> {
     workouts: `## Drafts
 - Call draft_meal once per meal and draft_workout once per separate activity. "Back and bis, then a 20 min run" is two workouts, because the watch records two.
 - A draft is a review card, not a saved record. Never say "logged" or "saved". Say the draft is ready to review, and mention anything worth checking.
-- To change an open draft, call the same tool again with replaces set to its id. Drafts in saved_drafts are already saved: change those through edits (meals, journal) or replace_logs (habits), never by drafting them again.
+- To change an open draft, call the same tool again with replaces set to its id. Drafts in saved_drafts are already saved: change those through edits (meals, workouts, journal) or replace_logs (habits), never by drafting them again.
 - A message can hold several meals and workouts, or none.
 
 ## Workouts
@@ -319,6 +325,8 @@ function logRules(): Record<RuleArea, string> {
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
 - untracked is true only when they say they didn't wear the watch. Only then is duration_min filled, and only if they state it.
+- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones for an untracked workout; give them in a few words. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
+- To correct a workout that's already saved (its length, RPE, muscles, day, or whether the watch was worn), including one saved a moment ago in this chat, call draft_workout with edits set to its id (saved_as_workout in saved_drafts, or the session id from list_workouts) and the whole corrected workout: keep everything they didn't change. It replaces the saved one when they tap Update. Never draft it again as a new workout: it would count twice.
 - For past days, or when they describe a workout by its time or type, call list_workouts and pass fitbit_workout_id when their description clearly points to one workout.
 - list_workouts also shows what each workout was logged as (name, muscle groups, RPE). Use it when they ask about recent training or what to train next.
 - The tool result says which watch workout was matched. Mention it briefly ("matched to your 6:12 PM weightlifting, 49 min"), or say it will link when the watch syncs.
@@ -336,6 +344,24 @@ function describeSaved(draft: Draft) {
   if (draft.type === "journal") return { id: draft.id, type: "journal", date: draft.date, kind: draft.kind, saved_as_entry: draft.saved_id };
   if (draft.type === "habits") return { id: draft.id, type: "habits", date: draft.date, saved_log_ids: draft.saved_id };
   if (draft.type === "meal") return { id: draft.id, type: "meal", date: draft.date, meal_type: draft.meal_type, saved_as_meal: draft.saved_id };
+  if (draft.type === "workout")
+    return {
+      id: draft.id,
+      type: "workout",
+      saved_as_workout: draft.saved_id,
+      date: draft.date,
+      raw_text: draft.raw_text,
+      name: draft.name,
+      workout_type: draft.workout_type,
+      muscle_groups: draft.muscle_groups,
+      muscle_intensity: draft.muscle_intensity ?? {},
+      counts_as: draft.counts_as ?? null,
+      rpe: draft.rpe,
+      duration_min: draft.duration_min,
+      time_hint: draft.time_hint,
+      untracked: draft.untracked,
+      notes: draft.notes
+    };
   return { id: draft.id, type: draft.type, saved: true };
 }
 
@@ -396,6 +422,9 @@ function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedD
             muscle_groups: draft.muscle_groups,
             muscle_intensity: draft.muscle_intensity ?? {},
             rpe: draft.rpe,
+            duration_min: draft.duration_min,
+            untracked: draft.untracked,
+            edits: draft.edits?.id ?? null,
             fitbit: draft.match.match ? describeWorkout(draft.match.match) : null
           }
     );
@@ -437,7 +466,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           previous.type === "meal"
             ? `That draft is already saved as meal ${previous.saved_id}. Call draft_meal with edits set to that id instead.`
             : previous.type === "workout"
-              ? "That workout is already saved; it can be edited on the Training page."
+              ? `That workout is already saved as workout ${previous.saved_id}. Call draft_workout with edits set to that id and the whole corrected workout instead.`
               : previous.type === "journal"
                 ? `That entry is already saved as journal entry ${previous.saved_id}. To change that entry, call draft_journal with edits set to that id and the whole revised entry; new writing is a new draft without replaces.`
                 : previous.type === "habits"
@@ -578,19 +607,39 @@ export async function runBrain(message: string, context: BrainContext): Promise<
       fitbit_workout_id: z.string().nullable().describe("A specific watch workout from list_workouts."),
       notes: z.string(),
       questions: z.array(z.string()).describe("Only how hard it was, when rpe is null."),
-      replaces: z.string().optional().describe("Id of an open draft this revises.")
+      replaces: z.string().optional().describe("Id of an open draft this revises."),
+      edits: z.string().optional().describe("Id of a saved workout (saved_as_workout, or a session id from list_workouts) this draft corrects."),
+      second_workout: z.boolean().optional().describe("True only when they really did the same kind of workout twice that day.")
     },
     async (args) => {
       const target = resolveDraftId(args.replaces);
       if ("error" in target) return errorText(target.error!);
-      const day = checkDate(args.date);
+      // A revision of an edit draft keeps correcting the same saved workout.
+      const previousEdit = target.previous?.type === "workout" ? target.previous.edits : null;
+      const editId = args.edits ?? previousEdit?.id;
+      const edits = editId ? await getWorkoutEditTarget(db, userName, editId) : null;
+      if (editId && !edits) return errorText(`No saved workout with id ${editId}. Find it with list_workouts.`);
+      // An edit stays on the saved workout's day unless it says otherwise.
+      const day = checkDate(args.date ?? (edits ? (previousEdit && target.previous?.type === "workout" ? target.previous.date : edits.date) : undefined));
       if ("error" in day) return errorText(day.error!);
       const date = day.date!;
+      const muscleGroups = normalizeMuscles(args.muscle_groups);
+      if (!edits && !args.second_workout) {
+        const repeated = repeatedSession({ date, workoutType: args.workout_type, muscleGroups }, await listWorkoutSessions(db, userName, date, date));
+        if (repeated) {
+          return errorText(
+            `That day already has this workout saved: ${describeSession(repeated)}. To correct it, call draft_workout with edits set to ${repeated.id}. If they really did a second one, set second_workout to true.`
+          );
+        }
+      }
+      // The edited workout's own watch workout is free to match again.
+      const fitbitOn = async () =>
+        (await listFitbitWorkouts(db, userName, date, date)).map((w) => (edits && w.sessionId === edits.id ? { ...w, sessionId: null } : w));
 
       let match: MatchResult = { status: "none", match: null, alternatives: [] };
       let linkedBy: WorkoutDraft["linked_by"] = null;
       if (!args.untracked) {
-        let workouts = await listFitbitWorkouts(db, userName, date, date);
+        let workouts = await fitbitOn();
         const query = {
           date,
           workoutType: args.workout_type,
@@ -610,7 +659,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
             types: HEALTH_DATA_TYPES.filter((type) => type === "exercise"),
             recentDays: 1
           });
-          workouts = await listFitbitWorkouts(db, userName, date, date);
+          workouts = await fitbitOn();
           match = chooseMatch(query, workouts);
         }
         if (args.fitbit_workout_id) {
@@ -619,12 +668,18 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           if (chosen.sessionId) return errorText("That watch workout is already labeled.");
           match = { status: "matched", match: chosen, alternatives: workouts.filter((w) => w.id !== chosen.id && !w.sessionId) };
           linkedBy = "user";
+        } else if (edits?.healthRecordKey && workouts.some((w) => w.id === edits.healthRecordKey)) {
+          // An edit keeps the watch workout it was linked to.
+          const own = workouts.find((w) => w.id === edits.healthRecordKey)!;
+          match = { status: "matched", match: own, alternatives: workouts.filter((w) => w.id !== own.id && !w.sessionId && !w.ignored) };
+          linkedBy = edits.linkedBy;
         } else if (match.match) {
           linkedBy = "auto";
         }
       }
 
-      const muscleGroups = normalizeMuscles(args.muscle_groups);
+      const durationMin = args.untracked ? args.duration_min : null;
+      const estimate = args.untracked ? await estimateWorkoutZones(db, userName, { date, workoutType: args.workout_type, rpe: args.rpe, durationMin }) : null;
       drafts.set(target.id!, {
         type: "workout",
         id: target.id!,
@@ -637,20 +692,26 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           Object.fromEntries(args.muscle_intensity.map((item) => [item.muscle, item.intensity])),
           muscleGroups
         ),
-        counts_as: cleanTags(args.counts_as, args.workout_type, muscleGroups),
+        // Tags the owner set on Training survive an edit that doesn't mention them.
+        counts_as: cleanTags(args.counts_as ?? edits?.countsAs, args.workout_type, muscleGroups),
         rpe: args.rpe,
-        duration_min: args.untracked ? args.duration_min : null,
+        duration_min: durationMin,
         time_hint: args.time_hint,
         untracked: args.untracked,
         notes: args.notes,
         questions: args.questions,
         match,
         linked_by: linkedBy,
+        edits,
         saved_id: null
       });
       return text({
         draft_id: target.id,
         date,
+        ...(edits ? { corrects: `saved workout ${edits.id} (${edits.date} ${edits.name})` } : {}),
+        ...(args.untracked
+          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones once saved.` } : "not enough similar watch workouts to estimate from" }
+          : {}),
         watch: args.untracked
           ? "untracked"
           : match.match
