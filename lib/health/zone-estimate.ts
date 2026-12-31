@@ -9,7 +9,7 @@ import type { Pool } from "pg";
 import { addDays } from "../dates";
 import type { WorkoutType } from "../workouts";
 import type { HealthWorkout } from "./queries";
-import { ZONES, type ZoneKey, type ZoneMinutes } from "./zone-core";
+import { ZONES, type ZoneMinutes } from "./zone-core";
 
 // Watch workouts this far back are the history.
 const HISTORY_DAYS = 180;
@@ -77,6 +77,29 @@ export async function estimateWorkoutZones(
   return estimateZones(workout, await watchedHistory(db, userName, workout.date));
 }
 
+// An estimate shaped like a watch workout, so it scores strain and adds into
+// the week's zones like one.
+export function estimatedWorkout(session: { id: string; day: string; name: string; rpe: number | null }, estimate: ZoneEstimate): HealthWorkout {
+  return {
+    id: `estimated:${session.id}`,
+    day: session.day,
+    startedAt: `${session.day}T00:00`,
+    name: session.name,
+    activeMinutes: estimate.duration,
+    calories: null,
+    avgHr: null,
+    distanceMiles: null,
+    steps: null,
+    rpe: session.rpe,
+    ignored: false,
+    hrLightMinutes: estimate.minutes.light,
+    hrModerateMinutes: estimate.minutes.moderate,
+    hrVigorousMinutes: estimate.minutes.vigorous,
+    hrPeakMinutes: estimate.minutes.peak,
+    estimate: estimate.basis
+  };
+}
+
 // Workouts logged without the watch between two dates, each with its
 // estimate, shaped like watch workouts so they add into the week's zones.
 // `estimate` holds how it was worked out; an `estimated` id prefix keeps them
@@ -94,27 +117,6 @@ export async function listZoneEstimates(db: Pick<Pool, "query">, userName: strin
   const watched = await watchedHistory(db, userName, to);
   return untracked.flatMap((session) => {
     const estimate = estimateZones(session, watched);
-    if (!estimate) return [];
-    const zone = (key: ZoneKey) => estimate.minutes[key];
-    return [
-      {
-        id: `estimated:${session.id}`,
-        day: session.day,
-        startedAt: `${session.day}T00:00`,
-        name: session.name,
-        activeMinutes: estimate.duration,
-        calories: null,
-        avgHr: null,
-        distanceMiles: null,
-        steps: null,
-        rpe: session.rpe,
-        ignored: false,
-        hrLightMinutes: zone("light"),
-        hrModerateMinutes: zone("moderate"),
-        hrVigorousMinutes: zone("vigorous"),
-        hrPeakMinutes: zone("peak"),
-        estimate: estimate.basis
-      }
-    ];
+    return estimate ? [estimatedWorkout(session, estimate)] : [];
   });
 }

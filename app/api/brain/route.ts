@@ -1,7 +1,7 @@
 import { getSessionUser } from "@/lib/auth";
 import { runBrain } from "@/lib/brain";
 import { BrainError } from "@/lib/claude-brain";
-import { appendExchange, currentConversation, historyFrom, listMessages, openDraftsFrom, savedDraftsFrom } from "@/lib/chat";
+import { appendExchange, currentConversation, deletedDraftsFrom, historyFrom, listMessages, openDraftsFrom, savedDraftsFrom } from "@/lib/chat";
 import { isValidLocalDate, todayLocalDate } from "@/lib/dates";
 import { getPool } from "@/lib/supabase";
 
@@ -40,13 +40,16 @@ export async function POST(request: Request) {
   try {
     const conversationId = await currentConversation(db, user.name);
     const thread = await listMessages(db, user.name, conversationId, THREAD_LIMIT, { withLookups: true });
+    const deletedDrafts = await deletedDraftsFrom(db, user.name, thread);
+    const deletedIds = new Set(deletedDrafts.map((draft) => draft.saved_id));
     const reply = await runBrain(message, {
       db,
       userName: user.name,
       viewDate: date,
       history: historyFrom(thread),
       openDrafts: openDraftsFrom(thread),
-      savedDrafts: savedDraftsFrom(thread),
+      savedDrafts: savedDraftsFrom(thread).filter((draft) => !deletedIds.has(draft.saved_id)),
+      deletedDrafts,
       conversationId,
       syncIfMissing: true
     });

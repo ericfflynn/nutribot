@@ -111,6 +111,29 @@ export function savedDraftsFrom(messages: ChatMessage[]): Draft[] {
   return recentDraftsFrom(messages).filter((draft) => draft.saved_id);
 }
 
+// Meals and workouts saved from this conversation and deleted since (on
+// Training or Today). The messages still say they were saved, so Claude has
+// to be told, or it refuses to log them again.
+export async function deletedDraftsFrom(db: Pick<Pool, "query">, userName: string, messages: ChatMessage[]): Promise<Draft[]> {
+  const bySavedId = new Map<string, Draft>();
+  for (const message of messages) {
+    for (const draft of message.drafts) {
+      if ((draft.type === "meal" || draft.type === "workout") && draft.saved_id) bySavedId.set(draft.saved_id, draft);
+    }
+  }
+  if (!bySavedId.size) return [];
+  const { rows } = await db.query<{ id: string }>(
+    `
+    select id::text as "id" from public.workout_sessions where user_name = $1 and id::text = any($2::text[])
+    union all
+    select id::text from public.macro_entries where user_name = $1 and id::text = any($2::text[])
+    `,
+    [userName, [...bySavedId.keys()]]
+  );
+  for (const row of rows) bySavedId.delete(row.id);
+  return [...bySavedId.values()];
+}
+
 export async function appendExchange(
   db: Pool,
   userName: string,

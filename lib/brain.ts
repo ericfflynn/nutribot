@@ -26,7 +26,9 @@ import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkout
 import { listHealthDays, listHealthWorkouts, type HealthWorkout } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
 import { WORKOUT_SORTS, findWorkouts } from "./workout-search";
-import { estimateWorkoutZones } from "./health/zone-estimate";
+import { workoutStrain } from "./health/scores";
+import type { ZoneMinutes } from "./health/zone-core";
+import { estimateWorkoutZones, estimatedWorkout } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
@@ -113,6 +115,9 @@ export type WorkoutDraft = {
   notes: string;
   questions: string[];
   match: MatchResult;
+  // Untracked only: what the app will count for it, as shown on the card.
+  // Worked out again whenever it's read, so saving doesn't store it.
+  estimate?: { zones: ZoneMinutes; duration: number; strain: number | null } | null;
   // "user" when the owner or their message picked the Fitbit workout.
   linked_by: "auto" | "user" | null;
   // Set when saving overwrites a saved workout instead of adding one.
@@ -172,6 +177,8 @@ export type BrainContext = {
   openDrafts: Draft[];
   // Drafts from this chat that were already saved, with what they saved as.
   savedDrafts?: Draft[];
+  // Meals and workouts saved from this chat whose record was deleted since.
+  deletedDrafts?: Draft[];
   // The conversation in progress, left out of <recent_conversations>.
   conversationId?: string;
   // Run a quick exercise-only health sync when today's workout isn't in yet.
@@ -262,6 +269,7 @@ Today is ${today}; local time is ${nowLocal.slice(11)}. They're looking at ${vie
 - When they share how they feel or how their day is going in conversation, without asking to journal it, talk with them first. If it says how they feel or what's going on with them (a mood, a struggle, a stressor, an event, a binge), also call draft_journal with offer true (it needs the checkins rules); skip it only for small talk and plain questions, and when unsure, offer, since it costs them nothing. It shows as a small "Save to journal" button under your reply, so don't mention it, call it a draft or ask them to review it. At most one offer per reply, and don't offer again for the same thing.
 - They can override: "log that" means draft it; "just chatting", "don't log this" or "no cards" means no drafts for the rest of the conversation unless they ask.
 - Drafts are review cards they save with a tap. Never say "logged" or "saved": say the draft is ready, and mention anything worth checking, in a line.
+- <history> shows what was said, not what's saved now: they can delete or change a record anywhere in the app. Whatever is in <deleted_since> was saved from this chat and is gone. When they describe a meal or workout again, never answer "I already have it" from the chat alone. If it matches <open_drafts> or <saved_drafts>, say which. Otherwise draft it: draft_workout itself refuses one that's really saved.
 - Each kind of record has rules: read them with get_rules before drafting in that area or starting a check-in. Areas: ${RULE_AREAS.map((area) => `${area} (${RULE_AREA_ABOUT[area]})`).join("; ")}. Rules you read stay in your recent lookups; a drafting tool refuses until its area's rules are read.
 - get_goals gives their daily targets and a day's progress, for "how much do I have left" or whether something fits.
 - Before you say anything about a tracked habit (nicotine, drinks, gaming, any of them): when they last did it, how many days clean, a streak, how often, call list_habit_logs for those days first (back to the last use, for days clean) and count from it, even when <recent_days> or your notes seem to cover it. An unlogged day is unknown, not clean: say so rather than guess.
@@ -328,7 +336,7 @@ function logRules(): Record<RuleArea, string> {
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
 - untracked is true only when they say they didn't wear the watch. Only then is duration_min filled, and only if they state it.
-- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones for an untracked workout; give them in a few words. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
+- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones, with the workout's strain (0-21), for an untracked workout. Always give both in a sentence, as estimates; the card shows them too. If they didn't say how long it was, say which length you assumed. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
 - To correct a workout that's already saved (its length, RPE, muscles, day, or whether the watch was worn), including one saved a moment ago in this chat, call draft_workout with edits set to its id (saved_as_workout in saved_drafts, or the session id from list_workouts) and the whole corrected workout: keep everything they didn't change. It replaces the saved one when they tap Update. Never draft it again as a new workout: it would count twice.
 - For past days, or when they describe a workout by its time or type, call list_workouts and pass fitbit_workout_id when their description clearly points to one workout.
 - list_workouts searches the whole history in one call, with each workout's length, distance, zones and what it was logged as. Use it when they ask about past or recent training: "my longest walk" is workout_type walk sorted by longest, "hardest leg days" is muscle Legs sorted by hardest. Don't split a range into several calls.
@@ -368,6 +376,13 @@ function describeSaved(draft: Draft) {
   return { id: draft.id, type: draft.type, saved: true };
 }
 
+// What was saved from this chat and deleted since: what it was, with no id to edit.
+function describeDeleted(draft: Draft) {
+  if (draft.type === "meal") return { type: "meal", date: draft.date, meal_type: draft.meal_type, raw_text: draft.raw_text };
+  if (draft.type === "workout") return { type: "workout", date: draft.date, name: draft.name, duration_min: draft.duration_min };
+  return { type: draft.type };
+}
+
 // Who they've been lately, in every prompt, so the chat starts from their
 // history and not only from saved memories: the last week of body states
 // (sleep, recovery, training, mood, habits, as headlines) and two weeks of
@@ -393,7 +408,7 @@ function describeTurn(turn: Turn) {
   return `${looked ? `${looked}\n` : ""}You: ${turn.text}`;
 }
 
-function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], aboutThem = "") {
+function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedDrafts: Draft[] = [], aboutThem = "", deletedDrafts: Draft[] = []) {
   const parts: string[] = [];
   if (aboutThem) parts.push(aboutThem);
   if (history.length) {
@@ -435,6 +450,9 @@ function promptFor(message: string, history: Turn[], openDrafts: Draft[], savedD
   }
   if (savedDrafts.length) {
     parts.push(`<saved_drafts>\n${JSON.stringify(savedDrafts.map(describeSaved))}\n</saved_drafts>`);
+  }
+  if (deletedDrafts.length) {
+    parts.push(`<deleted_since>\n${JSON.stringify(deletedDrafts.map(describeDeleted))}\n</deleted_since>`);
   }
   parts.push(`<message>\n${message}\n</message>`);
   return parts.join("\n\n");
@@ -683,6 +701,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
       const durationMin = args.untracked ? args.duration_min : null;
       const estimate = args.untracked ? await estimateWorkoutZones(db, userName, { date, workoutType: args.workout_type, rpe: args.rpe, durationMin }) : null;
+      const estimatedStrain = estimate ? workoutStrain(estimatedWorkout({ id: target.id!, day: date, name: args.name, rpe: args.rpe }, estimate)) : null;
       drafts.set(target.id!, {
         type: "workout",
         id: target.id!,
@@ -704,6 +723,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         notes: args.notes,
         questions: args.questions,
         match,
+        estimate: estimate ? { zones: estimate.minutes, duration: estimate.duration, strain: estimatedStrain } : null,
         linked_by: linkedBy,
         edits,
         saved_id: null
@@ -713,7 +733,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         date,
         ...(edits ? { corrects: `saved workout ${edits.id} (${edits.date} ${edits.name})` } : {}),
         ...(args.untracked
-          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.` } : "not enough similar watch workouts to estimate from" }
+          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.`, workout_strain: estimatedStrain } : "not enough similar watch workouts to estimate from" }
           : {}),
         watch: args.untracked
           ? "untracked"
@@ -899,7 +919,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
   const run = await runClaude({
     system: systemPrompt(today, nowLocal, context.viewDate),
     effort: "medium",
-    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, aboutThem),
+    prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, aboutThem, context.deletedDrafts),
     server: {
       name: SERVER,
       config: createSdkMcpServer({

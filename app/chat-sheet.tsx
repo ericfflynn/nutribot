@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { discardDraftAction, newChatAction, saveDraftAction, undoMemoryAction } from "./actions";
 import { ChatText } from "./chat-text";
 import { TagChip } from "./journal-ui";
+import { ZONES } from "@/lib/health/zone-core";
 import type { Draft, IgnoreDraft, MealDraft, WorkoutDraft, ZoneGoalsDraft } from "@/lib/brain";
 import type { HabitDraft, HabitsDraft, JournalDraft } from "@/lib/brain-checkin";
 import type { FeedbackDraft } from "@/lib/feedback";
@@ -206,6 +207,22 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
           </button>
         ) : null}
       </div>
+      {draft.untracked && draft.estimate ? (
+        <div className="draft-estimate">
+          <p>
+            Estimated
+            {draft.duration_min ? "" : ` for ${draft.estimate.duration} min, your usual`}
+          </p>
+          <div className="draft-macros">
+            {draft.estimate.strain != null ? <span>Strain {draft.estimate.strain.toFixed(1)}</span> : null}
+            {ZONES.filter((zone) => draft.estimate!.zones[zone.key] > 0).map((zone) => (
+              <span key={zone.key}>
+                {draft.estimate!.zones[zone.key]} min {zone.key}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {changing && open ? (
         <ul className="draft-picker">
           {candidates.map((w) => (

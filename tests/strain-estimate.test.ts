@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dayStrain, strainWorkoutsByDay, workoutStrain } from "../lib/health/scores";
+import { estimatedWorkout } from "../lib/health/zone-estimate";
 import type { HealthDay, HealthWorkout } from "../lib/health/queries";
 
 const lift = {
@@ -21,4 +22,11 @@ test("a workout without the watch counts in the day's strain, even with no watch
 
 test("watch and estimated workouts share the day", () => {
   assert.equal(strainWorkoutsByDay([{ ...lift, id: "w" }], [lift]).get("2026-12-30")!.length, 2);
+});
+
+test("the strain on a draft card is the strain the saved workout scores", () => {
+  const estimate = { minutes: { light: 17, moderate: 33, vigorous: 10, peak: 0 }, duration: 60, basis: "From your 14 strength sessions." };
+  const drafted = estimatedWorkout({ id: "a", day: "2026-12-30", name: "Pull", rpe: 6 }, estimate);
+  assert.deepEqual(drafted, lift);
+  assert.equal(workoutStrain(drafted), dayStrain(undefined, [drafted]));
 });

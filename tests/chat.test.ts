@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Draft } from "../lib/brain";
-import { openDraftsFrom, savedDraftsFrom, type ChatMessage } from "../lib/chat";
+import { deletedDraftsFrom, openDraftsFrom, savedDraftsFrom, type ChatMessage } from "../lib/chat";
 
 const journal = (id: string, savedId: string | null): Draft => ({
   type: "journal",
@@ -34,4 +34,23 @@ test("only the newest version of a draft counts", () => {
   const messages = [reply("1", [journal("a", "entry-1")]), reply("2", [journal("a", null)])];
   assert.equal(savedDraftsFrom(messages).length, 0);
   assert.equal(openDraftsFrom(messages).length, 1);
+});
+
+test("a workout deleted after it was saved is reported as deleted, once, however old the reply", async () => {
+  const workout = (id: string, savedId: string | null) => ({ type: "workout", id, saved_id: savedId }) as Draft;
+  const messages = [
+    reply("1", [workout("a", "gone"), workout("b", "kept"), workout("c", null)]),
+    ...["2", "3", "4", "5"].map((id) => reply(id, [])),
+    reply("6", [journal("j", "entry-1")])
+  ];
+  const asked: unknown[] = [];
+  const db = { query: async (_sql: string, values: unknown[]) => (asked.push(values), { rows: [{ id: "kept" }] }) };
+  const deleted = await deletedDraftsFrom(db as never, "Demo", messages);
+  assert.deepEqual(deleted.map((draft) => draft.id), ["a"]);
+  assert.deepEqual(asked, [["Demo", ["gone", "kept"]]]);
+});
+
+test("nothing saved means no lookup for deleted records", async () => {
+  const db = { query: async () => assert.fail("no query expected") };
+  assert.deepEqual(await deletedDraftsFrom(db as never, "Demo", [reply("1", [journal("j", "entry-1")])]), []);
 });

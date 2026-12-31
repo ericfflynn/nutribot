@@ -110,6 +110,7 @@ WorkoutDraft = {
   untracked: boolean,          // "forgot my watch"
   notes, questions[],          // the only question asked is how hard it was
   match: { status: "matched" | "ambiguous" | "none", match: FitbitWorkout | null, alternatives: FitbitWorkout[] },
+  estimate?: { zones, duration, strain } | null, // untracked only: shown on the card, worked out again on read
   linked_by: "auto" | "user" | null,
   edits?: WorkoutEditTarget | null, // the saved workout this corrects, as it was
   saved_id: string | null,     // workout_sessions.id once saved
@@ -118,6 +119,8 @@ WorkoutDraft = {
 ```
 
 A draft revised in a later reply keeps its id, so the sheet shows only the latest version. Drafts from the last three replies stay revisable. Drafts from those replies that were already saved are passed too (`<saved_drafts>`, with the id each saved as), so "add that I was stressed" right after tapping Save edits the saved journal entry (`edits`) or corrects the saved habit logs (`replace_logs`) instead of drafting a duplicate. Revising a saved draft by `replaces` returns an error that points to those. Saved workouts could only be edited on Training until December 30, 2026, so a correction in chat became a second workout. Until October 19, 2026 saved journal and habit cards could only be added to, which left some days with more than one entry.
+
+Meals and workouts saved from the conversation and deleted since are passed as `<deleted_since>` (`deletedDraftsFrom` in `lib/chat.ts`) and left out of `<saved_drafts>`. The old messages still say they were saved, and without this the chat answered "I already have this one" when a deleted workout was sent again.
 
 ## Matching workouts to Fitbit
 
