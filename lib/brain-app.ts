@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { tool } from "@anthropic-ai/claude-agent-sdk";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { featureLines } from "./app-features";
 import { localDateTime } from "./dates";
 import { MID_CHAT_MINUTES } from "./nudges";
 import { NUDGE_LAST_HOUR, NUDGES_PER_DAY, formatHour, nudgeHours, sendKey } from "./reminder-rules";
@@ -24,6 +25,10 @@ You're part of the app, and some of it runs on its own. A map:
 - Reminders: theirs to set on the Habits tab (Reminders), each in its local hour, sent as a push; the hourly job fires anywhere within the hour.
 - Watch data: a full sync each morning and several light ones a day, plus a light one when they open the app.
 - Your notes on yesterday's chats (<recent_conversations>) are written each morning before the call.
+
+What the app can do, where they do it, and what you can do from chat. It's kept current as features ship: answer "can the app…" and "where do I…" from it, name the screen, and offer to do it when you can. The docs have the detail.
+${featureLines()}
+
 When they ask how something works, why something happened or didn't (a check-in that never came, a call that looks off, data that seems stale), or what you can and can't do, don't answer from memory and never say you can't see it: call get_app_status for what actually ran on a day, and get_app_docs for how it's meant to work (the app's own design docs, kept current; this map is only a summary). The docs search needs every word to match, so try one or two plain words, then other words for the same thing. When they say the app has a feature and you can't find it, they're probably right: they build it. Say you couldn't find it, never that it doesn't exist or can't be done. Say plainly what you found, with times. If something looks broken, say so and offer a bug report (draft_feedback). If they want it to work differently, say what they can change themselves (Habits tab, Reminders) and what needs a change to the app (feedback).`;
 
 // The design docs the chat may read, and what each covers.

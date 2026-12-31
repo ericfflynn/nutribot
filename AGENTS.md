@@ -102,6 +102,7 @@ psql "$DB" -c "select count(*) from macro_entries;"
 - Match the existing style: server actions in `app/actions.ts`, Zod for validating model output, plain CSS in `app/globals.css` using its tokens (`--bg`, `--surface`, `--ink`, `--muted`, `--line`, `--accent`).
 - Charts are hand-rolled SVG in `app/charts.tsx` (no chart library). Keep one y-axis per chart, a legend for two or more series, and missing days as gaps, never zeros.
 - For UI changes, run `npm run dev` and let the owner check it on their phone rather than building screenshot tooling.
+- **When a feature ships, moves or goes, update its line in `lib/app-features.ts`**: it's what the chat knows the app can do, in every conversation. `npm test` fails for an uncovered server action, chat tool or page, but can't see a feature that adds none of those (a shortcut on another tab, a new estimate).
 - Work on a branch; `master` is the production branch.
 
 ## Shell gotcha
