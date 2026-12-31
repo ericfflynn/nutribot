@@ -2722,11 +2722,6 @@ button.fab {
   font-size: 14px;
 }
 
-.draft-estimate p {
-  margin: 0;
-  font-size: 12px;
-}
-
 .draft-estimate-head {
   display: flex;
   align-items: baseline;

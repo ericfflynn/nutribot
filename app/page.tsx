@@ -559,7 +559,7 @@ export default async function Home({ searchParams }: PageProps) {
               health?.steps != null ? `${compactCount(health.steps)} steps` : null,
               strainWorkouts.length
                 ? workoutsPart != null
-                  ? `${workoutsPart.toFixed(1)} activity${estimated.length ? " (est.)" : ""}`
+                  ? `${workoutsPart.toFixed(1)} activity`
                   : "No workout HR"
                 : "No workouts"
             ].filter((note): note is string => note != null)
@@ -731,7 +731,7 @@ export default async function Home({ searchParams }: PageProps) {
       sort: 24 * 60,
       color: STRAIN_COLOR,
       title: workout.name,
-      detail: `${workout.activeMinutes} min · not on the watch, ${workout.tuned ? "your numbers" : "estimated"}`,
+      detail: `${workout.activeMinutes} min · ${workout.tuned ? "your numbers" : "estimated"}`,
       value: workoutStrain(workout)?.toFixed(1),
       unit: "strain",
       valueColor: "var(--strain-ink)"

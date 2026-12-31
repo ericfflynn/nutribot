@@ -196,10 +196,7 @@ function EstimateFields({
   return (
     <div className="draft-estimate">
       <div className="draft-estimate-head">
-        <span>
-          {tuned ? "Your numbers" : "Estimated"}
-          {draft.duration_min ? "" : ` for ${estimate.duration} min, your usual`}
-        </span>
+        <span>{tuned ? "Your numbers" : "Estimated"}</span>
         {open && tuned ? (
           <button type="button" className="text-button" onClick={() => onChange({})}>
             Use estimate
@@ -226,7 +223,6 @@ function EstimateFields({
           </label>
         ))}
       </div>
-      <p>Zones in minutes</p>
     </div>
   );
 }
@@ -262,12 +258,7 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
       </div>
       <p className="draft-title">{draft.name}</p>
       {draft.edits ? (
-        <p className="draft-edit-note">
-          Replaces your saved {draft.edits.name}
-          {draft.edits.date !== draft.date ? ` on ${dayLabel(draft.edits.date, "") ?? draft.edits.date}` : ""}
-          {draft.edits.durationMin ? ` · ${draft.edits.durationMin} min` : ""}
-          {draft.edits.rpe != null ? ` · RPE ${draft.edits.rpe}` : ""}
-        </p>
+        <p className="draft-edit-note">Replaces your saved workout</p>
       ) : null}
       <div className="draft-chips">
         {describeMuscles(draft.muscle_groups, draft.muscle_intensity).map((group) => (

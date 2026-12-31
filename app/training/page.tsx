@@ -343,12 +343,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
           bounds={zoneBounds}
           daysDone={zoneWeek.elapsedDays - 1}
           goals={zoneGoalsOf(goals)}
-          estimated={estimatedThisWeek.map((workout) => ({
-            name: workout.name,
-            day: workout.day,
-            minutes: (workout.hrModerateMinutes ?? 0) + (workout.hrVigorousMinutes ?? 0) + (workout.hrPeakMinutes ?? 0),
-            basis: workout.estimate ?? ""
-          }))}
+          estimated={estimatedThisWeek.length}
         />
         <section className="card training-week-card" aria-label="Body map">
           <BodyMap muscles={muscleViews} />

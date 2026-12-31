@@ -23,7 +23,7 @@ export function ZoneLadder({
   bounds,
   daysDone,
   goals,
-  estimated = []
+  estimated = 0
 }: {
   week: ZoneMinutes;
   average: ZoneMinutes | null; // per week over the 4 full weeks before; null without them
@@ -31,7 +31,7 @@ export function ZoneLadder({
   daysDone: number; // days of this week already over
   goals: ZoneGoals; // the owner's weekly goals; light has none
   // This week's workouts without the watch, counted with estimated minutes.
-  estimated?: { name: string; day: string; minutes: number; basis: string }[];
+  estimated?: number;
 }) {
   const [open, setOpen] = useState<ZoneKey | null>(null);
   const [editing, setEditing] = useState(false);
@@ -84,10 +84,9 @@ export function ZoneLadder({
           );
         })}
       </div>
-      {estimated.length ? (
+      {estimated ? (
         <p className="footnote zone-estimated">
-          Includes estimates for {estimated.length === 1 ? "a workout" : `${estimated.length} workouts`} without the watch:{" "}
-          {estimated.map((item) => `${item.name} (${item.minutes} min moderate and up)`).join(", ")}. {estimated[0].basis}
+          Includes {estimated} estimated {estimated === 1 ? "workout" : "workouts"}
         </p>
       ) : null}
     </section>
