@@ -6,7 +6,7 @@ import type { BodySources } from "../lib/body-state/types";
 import { fallbackGoals, workoutCalories } from "../lib/goals";
 import type { HealthWorkout } from "../lib/health/queries";
 import { withTuned } from "../lib/health/tuned";
-import { estimateZones, estimatedWorkout, type WatchedWorkout } from "../lib/health/zone-estimate";
+import { estimateZones, estimatedWorkout, listZoneEstimates, type WatchedWorkout } from "../lib/health/zone-estimate";
 import { findWorkouts } from "../lib/workout-search";
 import type { WorkoutSession } from "../lib/workouts";
 
@@ -55,4 +55,13 @@ test("the workout lookup gives a no-watch workout its estimated length", () => {
   const { rows } = findWorkouts([], [session("b", 20), session("a", null)], [estimated(null)], { sort: "longest", limit: 5 });
   assert.deepEqual(rows.map((row) => row.session!.id), ["a", "b"]);
   assert.equal(rows[0].health?.activeMinutes, 50);
+});
+
+test("a past workout keeps one estimate, whatever dates a screen loads", async () => {
+  const watched = (day: string, calories: number) => ({ day, workoutType: "strength", rpe: 6, minutes: 60, calories, light: 10, moderate: 20, vigorous: 5, peak: 0 });
+  const rows = [watched("2026-12-01", 480), watched("2026-12-02", 480), watched("2026-12-03", 480), watched("2026-12-20", 900)];
+  const session = { id: "a", day: "2026-12-06", date: "2026-12-06", matchStatus: "untracked", linkedBy: null, name: "Chest", workoutType: "strength", rpe: 6, durationMin: 60, tuned: null, hintStart: null, hintEnd: null, loggedAt: "2026-12-06T20:00" };
+  const db = { query: async (sql: string) => ({ rows: sql.includes("workout_ignores") ? [] : sql.includes("health_workouts") ? rows : [session] }) } as never;
+  const [estimate] = await listZoneEstimates(db, "Demo", "2026-12-01", TODAY);
+  assert.equal(estimate.calories, 480); // the later, harder one doesn't change it
 });

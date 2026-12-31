@@ -35,7 +35,7 @@ test("the estimate's own numbers, blanks and nonsense are no tuning", () => {
 });
 
 test("their numbers replace the estimate wherever estimates are listed", async () => {
-  const watched = Array.from({ length: 3 }, () => ({ workoutType: "strength", rpe: 6, minutes: 60, ...zones }));
+  const watched = Array.from({ length: 3 }, () => ({ day: "2026-12-01", workoutType: "strength", rpe: 6, minutes: 60, ...zones }));
   const saved = { id: "s", day: "2026-12-30", name: "Pull", workoutType: "strength", rpe: 6, durationMin: 60 };
   const list = (tuned: unknown) =>
     listZoneEstimates({ query: async (sql: string) => ({ rows: sql.includes("workout_ignores") ? [] : sql.includes("health_workouts") ? watched : [{ ...saved, tuned }] }) } as never, "Demo", "2026-12-28", "2026-12-30");

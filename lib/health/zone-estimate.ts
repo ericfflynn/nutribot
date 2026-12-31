@@ -4,7 +4,7 @@
 // Estimated from the owner's own watch workouts, never from a formula: the
 // same type at a similar effort gives minutes per zone, and calories, per
 // minute of workout, times this workout's length (theirs, or their usual for that kind).
-// Estimates are worked out when read, so they follow the history, and are
+// Estimates are worked out when read, from the history up to their day, and are
 // counted in the week's zones marked as estimated.
 import type { Pool } from "pg";
 import { addDays } from "../dates";
@@ -52,11 +52,12 @@ export function estimateZones(
   return { minutes, duration, calories, basis: `From your ${tier.items.length} ${tier.label} with the watch; ${length}.` };
 }
 
-// The owner's logged watch workouts with zone minutes, the 180 days to `to`.
-async function watchedHistory(db: Pick<Pool, "query">, userName: string, to: string): Promise<WatchedWorkout[]> {
-  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; calories: number | null; light: number; moderate: number; vigorous: number; peak: number }>(
+// The owner's logged watch workouts with zone minutes, from 180 days before
+// `from` through `to`.
+async function watchedHistory(db: Pick<Pool, "query">, userName: string, from: string, to: string): Promise<(WatchedWorkout & { day: string })[]> {
+  const { rows: history } = await db.query<{ day: string; workoutType: WorkoutType; rpe: number | null; minutes: number; calories: number | null; light: number; moderate: number; vigorous: number; peak: number }>(
     `
-    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes, w.calories::float8 as calories,
+    select s.entry_date::text as day, s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes, w.calories::float8 as calories,
       coalesce(w.hr_light_minutes, 0)::int as light, coalesce(w.hr_moderate_minutes, 0)::int as moderate,
       coalesce(w.hr_vigorous_minutes, 0)::int as vigorous, coalesce(w.hr_peak_minutes, 0)::int as peak
     from public.workout_sessions s
@@ -64,9 +65,10 @@ async function watchedHistory(db: Pick<Pool, "query">, userName: string, to: str
     where s.user_name = $1 and s.match_status = 'linked' and s.entry_date >= $2::date and s.entry_date <= $3::date
       and w.active_minutes > 0 and w.hr_moderate_minutes is not null
     `,
-    [userName, addDays(to, -HISTORY_DAYS), to]
+    [userName, addDays(from, -HISTORY_DAYS), to]
   );
   return history.map((row) => ({
+    day: row.day,
     workoutType: row.workoutType,
     rpe: row.rpe,
     minutes: row.minutes,
@@ -81,7 +83,7 @@ export async function estimateWorkoutZones(
   userName: string,
   workout: { date: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null }
 ): Promise<ZoneEstimate | null> {
-  return estimateZones(workout, await watchedHistory(db, userName, workout.date));
+  return estimateZones(workout, await watchedHistory(db, userName, workout.date, workout.date));
 }
 
 // An estimate shaped like a watch workout, so it scores strain, adds into
@@ -127,9 +129,12 @@ export async function listZoneEstimates(db: Pick<Pool, "query">, userName: strin
   if (!rows.length) return [];
   const asked = sameWorkoutQuestions(rows, await listFitbitWorkouts(db, userName, rows.at(-1)!.day, rows[0].day));
   const untracked = rows.filter((session) => !asked.has(session.id));
-  const watched = await watchedHistory(db, userName, to);
+  if (!untracked.length) return [];
+  // Each from the watch workouts up to its own day, so every screen gets the
+  // same estimate for it whatever dates it loads.
+  const watched = await watchedHistory(db, userName, untracked.at(-1)!.day, untracked[0].day);
   return untracked.flatMap((session) => {
-    const estimate = estimateZones(session, watched);
+    const estimate = estimateZones(session, watched.filter((item) => item.day <= session.day && item.day >= addDays(session.day, -HISTORY_DAYS)));
     return estimate ? [withTuned(estimatedWorkout(session, estimate), cleanTuned(session.tuned))] : [];
   });
 }

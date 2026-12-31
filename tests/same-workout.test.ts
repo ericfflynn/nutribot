@@ -31,7 +31,7 @@ test("one recording is asked about once", () => {
 });
 
 test("until it's answered only the recording counts; after no, both do", async () => {
-  const history = Array.from({ length: 3 }, () => ({ workoutType: "strength", rpe: 6, minutes: 60, light: 15, moderate: 30, vigorous: 10, peak: 0 }));
+  const history = Array.from({ length: 3 }, () => ({ day: "2026-12-01", workoutType: "strength", rpe: 6, minutes: 60, light: 15, moderate: 30, vigorous: 10, peak: 0 }));
   const estimates = (session: WorkoutSession, workouts: FitbitWorkout[]) =>
     listZoneEstimates({ query: async (sql: string) => ({ rows: sql.includes("workout_ignores") ? workouts : sql.includes("health_workouts") ? history : [{ ...session, day }] }) } as never, "Demo", day, day);
   const recording = watch("a", "14:00", "15:00");
