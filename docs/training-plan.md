@@ -33,7 +33,7 @@ Matching rules are in [brain.md](brain.md#matching-workouts-to-fitbit).
 
 ### Zone minutes for untracked workouts
 
-A workout logged without the watch (`untracked`) gets an estimate of its heart rate zone minutes (`lib/health/zone-estimate.ts`, December 13, 2026): the owner's watch workouts of the same type at RPE within 1 give minutes per zone per minute, times the stated or usual length. Estimates count in the week's zone totals and goals on Today and Training, the call, the recap and the chat's `get_health`; the Training zone card says when a total includes them. They are worked out when read, never stored. It estimates zone minutes only, not bpm, strain or calories. More in [body-state.md](body-state.md).
+A workout logged without the watch (`untracked`) gets an estimate of its heart rate zone minutes (`lib/health/zone-estimate.ts`, December 13, 2026): the owner's watch workouts of the same type at RPE within 1 give minutes per zone per minute, times the stated or usual length. Estimates count in the week's zone totals and goals on Today and Training, the call, the recap and the chat's `get_health`; the Training zone card says when a total includes them. They are worked out when read, never stored. Since December 30, 2026 they also count in the day's strain ([scores.md](scores.md)). bpm and calories aren't estimated. More in [body-state.md](body-state.md).
 
 ## Muscle groups
 
@@ -46,11 +46,14 @@ Picked group first, then specific muscles (`MUSCLES` in `lib/workouts.ts`):
 | Shoulders | Front Delts, Side Delts, Rear Delts |
 | Arms | Biceps, Triceps, Forearms |
 | Legs | Quads, Hamstrings, Glutes, Calves |
+| Groin & Hips | Groin (adductors), Hips (hip flexors and rotators) |
 | Core | Upper Abs, Lower Abs, Obliques |
 | Cardio | |
 | Mobility | |
 
 `muscle_groups` stores a mix: a group name means the whole group (or unspecified), a muscle name means just that muscle, and a group is never stored alongside its own muscles (`normalizeMuscles`). Sessions logged before October 12, 2026 used Chest, Back, Shoulders, Biceps, Triceps, Legs, Abs and Cardio as groups; each of those is still a valid group or muscle, so old sessions read correctly with no data change. Core was Abs and Obliques until October 17, 2026; "Abs" in older sessions is a legacy name that counts for both Upper Abs and Lower Abs (`LEGACY_MUSCLES`). On the same day Chest stopped being split (Upper/Mid/Lower Chest now count as Chest). Traps moved from Shoulders to Back on October 17 and became their own Back muscle, apart from Upper Back, on October 19, 2026 (no stored session used Traps, so nothing needed migrating); Pull day includes them. Legacy names stay valid in stored sessions; the editor opens them as their current names, and the chat only uses current ones. Runs, rides and walks are Cardio; pilates is Core unless more is said; yoga and stretching are Mobility.
+
+**Groin & Hips** (December 30, 2026) is its own group, so a session logged as Legs doesn't count for it. Its target is 1 point a week (any hit, a stretch included; `targetOf`), every pilates session counts for it, and it never makes a workout strength or gets picked as a day or accessory by the rules; the call sees it when it's short.
 
 In the editor, tapping a group selects the whole group and shows its muscles; picking muscles narrows it, and unpicking the last one goes back to the whole group.
 

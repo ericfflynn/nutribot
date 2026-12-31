@@ -40,7 +40,7 @@ export const AILMENT_SYMPTOMS = [...ILLNESS_SYMPTOMS, ...PAIN_SYMPTOMS] as const
 // Upper body is everything an upper-body day loads; a bad (3) injury rests the
 // whole region of the muscles it affects so it can heal.
 const UPPER: TrackedMuscle[] = ["Chest", ...MUSCLES.Shoulders, ...MUSCLES.Arms, "Lats", "Upper Back", "Traps"];
-const LOWER: TrackedMuscle[] = [...MUSCLES.Legs, "Lower Back"];
+const LOWER: TrackedMuscle[] = [...MUSCLES.Legs, "Lower Back", "Groin", "Hips"];
 const CORE: TrackedMuscle[] = [...MUSCLES.Core, "Lower Back"];
 export const REGIONS = { upper: UPPER, lower: LOWER, core: CORE } as const;
 export type Region = keyof typeof REGIONS;

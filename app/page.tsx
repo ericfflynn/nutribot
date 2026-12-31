@@ -5,7 +5,8 @@ import { deleteCheckinAction } from "./actions";
 import { WaterRow } from "./water-row";
 import { WeightRow } from "./weight-row";
 import { lastWeekRows, weekItems } from "@/lib/training-week";
-import { listFitbitWorkouts, listWorkoutSessions } from "@/lib/workouts";
+import { canLabel, listFitbitWorkouts, listWorkoutSessions, workoutTypeOf } from "@/lib/workouts";
+import { TimelineLabel } from "./training-ui";
 import { getZoneBounds, zoneGoalsOf, zoneMinutes } from "@/lib/health/zones";
 import { BodyLines, Facts, RecoveryDetails, SleepDetails, StrainDetails } from "./body-ui";
 import { GoalComboChart } from "./charts";
@@ -33,7 +34,6 @@ import {
   listHealthWorkouts,
   listWeighIns,
   type HealthDay,
-  type HealthWorkout,
   type HealthSyncRun
 } from "@/lib/health/queries";
 import {
@@ -42,6 +42,7 @@ import {
   sleepScoresFor,
   workoutStrain,
   workoutsStrain,
+  strainWorkoutsByDay,
   type RecoveryBand,
   type RecoveryScore
 } from "@/lib/health/scores";
@@ -448,8 +449,9 @@ export default async function Home({ searchParams }: PageProps) {
     listAilments(db, user.name, date, date),
     // Weight under Nutrition: every weigh-in up to the day.
     listWeighIns(user.name, "2000-01-01", date),
-    // Zone minutes for workouts done without the watch, estimated.
-    listZoneEstimates(db, user.name, currentWeekToDate(date).startDate, date)
+    // Workouts done without the watch, with estimated zone minutes: for the
+    // week's zones and each day's strain, over the same range.
+    listZoneEstimates(db, user.name, addDays(firstShown, -1), stripEnd)
   ]);
 
   const healthByDay = new Map(healthDays.map((day) => [day.day, day]));
@@ -459,9 +461,12 @@ export default async function Home({ searchParams }: PageProps) {
   const ignoredIds = new Set(weekFitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
   const weekWorkouts = [...rangeWorkouts, ...zoneEstimates].filter((workout) => workout.day >= zoneWeek.startDate && workout.day <= date && !ignoredIds.has(workout.id));
   const zoneDaysDone = isToday ? zoneWeek.elapsedDays - 1 : zoneWeek.elapsedDays;
-  const workoutsByDay = new Map<string, HealthWorkout[]>();
-  for (const workout of rangeWorkouts) workoutsByDay.set(workout.day, [...(workoutsByDay.get(workout.day) ?? []), workout]);
-  const workouts = workoutsByDay.get(date) ?? [];
+  // Strain counts workouts done without the watch, with estimated zones; what
+  // they burned isn't estimated, so the calorie target leaves them out.
+  const workoutsByDay = strainWorkoutsByDay(rangeWorkouts, zoneEstimates);
+  const strainWorkouts = workoutsByDay.get(date) ?? [];
+  const workouts = strainWorkouts.filter((workout) => !workout.estimate);
+  const estimated = strainWorkouts.filter((workout) => workout.estimate);
   const sleepByDay = sleepScoresFor(healthDays, healthDays.map((day) => day.day).filter((day) => day >= firstShown), workoutsByDay, sickDates);
   const recoveryByDay = new Map<string, RecoveryScore>();
   healthDays.forEach((day, index) => {
@@ -508,7 +513,7 @@ export default async function Home({ searchParams }: PageProps) {
   const health = healthByDay.get(date);
   const sleepMinutes = health?.sleepMinutes ?? null;
   const sleepScore = sleepByDay.get(date) ?? null;
-  const workoutsPart = workouts.length ? workoutsStrain(workouts) : null;
+  const workoutsPart = strainWorkouts.length ? workoutsStrain(strainWorkouts) : null;
   const recovery = recoveryByDay.get(date) ?? null;
   const strain = strainOn(date);
   const scores: Score[] = [
@@ -552,7 +557,11 @@ export default async function Home({ searchParams }: PageProps) {
           ? ["No data"]
           : [
               health?.steps != null ? `${compactCount(health.steps)} steps` : null,
-              workouts.length ? (workoutsPart != null ? `${workoutsPart.toFixed(1)} activity` : "No workout HR") : "No workouts"
+              strainWorkouts.length
+                ? workoutsPart != null
+                  ? `${workoutsPart.toFixed(1)} activity${estimated.length ? " (est.)" : ""}`
+                  : "No workout HR"
+                : "No workouts"
             ].filter((note): note is string => note != null)
     }
   ];
@@ -685,6 +694,8 @@ export default async function Home({ searchParams }: PageProps) {
   }
   for (const workout of workouts.filter((item) => !item.ignored)) {
     const workoutLoad = workoutStrain(workout);
+    const recording = weekFitbit.find((item) => item.id === workout.id);
+    const unlabeled = recording && !recording.sessionId && canLabel(recording.type) ? recording : null;
     timed.push({
       key: `workout-${workout.id}`,
       time: formatClock(workout.startedAt),
@@ -698,7 +709,30 @@ export default async function Home({ searchParams }: PageProps) {
       ]
         .filter(Boolean)
         .join(" · "),
+      extra: unlabeled ? (
+        <TimelineLabel
+          title={`${workout.name} · ${formatClock(workout.startedAt)}`}
+          prompt={`My ${workout.name.toLowerCase()} on ${fullDate.format(utcDate(date))} at ${formatClock(workout.startedAt)} was `}
+          workoutId={workout.id}
+          date={date}
+          defaultType={workoutTypeOf(unlabeled.type)}
+        />
+      ) : undefined,
       value: workoutLoad == null ? undefined : workoutLoad.toFixed(1),
+      unit: "strain",
+      valueColor: "var(--strain-ink)"
+    });
+  }
+  // Done without the watch: no time was recorded, so they close the day.
+  for (const workout of estimated) {
+    timed.push({
+      key: workout.id,
+      time: "",
+      sort: 24 * 60,
+      color: STRAIN_COLOR,
+      title: workout.name,
+      detail: `${workout.activeMinutes} min · not on the watch, estimated`,
+      value: workoutStrain(workout)?.toFixed(1),
       unit: "strain",
       valueColor: "var(--strain-ink)"
     });

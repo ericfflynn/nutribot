@@ -5,7 +5,7 @@ import { addDays, weekdayOf } from "../dates";
 import { gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "../goals";
 import { baselineDays, illnessSignal } from "../health/illness";
 import type { HealthDay, HealthWorkout } from "../health/queries";
-import { SLEEP_NEED_MINUTES, dayStrain, recoveryScore, sleepScoresFor, type SleepScore } from "../health/scores";
+import { SLEEP_NEED_MINUTES, dayStrain, recoveryScore, sleepScoresFor, strainWorkoutsByDay, type SleepScore } from "../health/scores";
 import { formatClockTime, formatHabitAmount, habitOutcome, summarizeHabitDay, trackedOn, type Habit } from "../habits";
 import { SEVERITY_LABELS } from "../illness-days";
 import { ailmentLine, illnessDates, limitsLine, musclesLine, openAilmentsOn, type OpenAilment } from "../ailments-core";
@@ -18,6 +18,7 @@ import {
   DUE_AFTER_DAYS,
   SORENESS_LEVELS,
   TRACKED_MUSCLES,
+  isHipMuscle,
   intensityOf,
   daysSinceWorked,
   recentHitDays,
@@ -588,7 +589,7 @@ function trainingArea(c: Context, illness: IllnessArea, readiness: Readiness): T
     DAY_TYPES.map((type) => [GROUP_KEYS[type.name] ?? type.name.toLowerCase(), groupSince(type.muscles)])
   );
   groups.core = groupSince(trackedOf("Core"));
-  const due = next.fresh.filter((item) => item.since >= DUE_AFTER_DAYS).map((item) => item.muscle);
+  const due = next.fresh.filter((item) => item.since >= DUE_AFTER_DAYS && !isHipMuscle(item.muscle)).map((item) => item.muscle);
   // This calendar week's split (Monday through the day), like the 4-point target.
   const split = splitOf(splitKinds(sessions, fitbit, weekStartOf(c.date), c.date)).map((entry) => ({
     kind: entry.kind,
@@ -868,8 +869,8 @@ export function buildBodyState(
   date: string,
   options: { trigger?: BodyState["meta"]["trigger"]; builtAt?: string } = {}
 ): BodyState {
-  const workoutsByDay = new Map<string, HealthWorkout[]>();
-  for (const workout of sources.healthWorkouts) workoutsByDay.set(workout.day, [...(workoutsByDay.get(workout.day) ?? []), workout]);
+  // For strain: workouts without the watch count with their estimated zones.
+  const workoutsByDay = strainWorkoutsByDay(sources.healthWorkouts, sources.zoneEstimates ?? []);
   const c: Context = {
     date,
     yesterday: addDays(date, -1),

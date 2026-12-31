@@ -6649,3 +6649,13 @@ a.training-lift-head {
   font-size: 13px;
   text-align: right;
 }
+
+/* Today's timeline: Label on a watch workout nothing is logged for. */
+.timeline-body .timeline-label {
+  display: block;
+  margin-top: 8px;
+}
+
+.timeline-body .timeline-label .pill-button {
+  min-height: 36px;
+}

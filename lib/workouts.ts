@@ -8,7 +8,7 @@ import type { Pool } from "pg";
 // name means just that muscle. Chest isn't split: it is one muscle. Older
 // sessions use names that changed since (LEGACY_MUSCLES: Abs, Upper/Mid/Lower
 // Chest); they still read, as what they cover now.
-export const MUSCLE_GROUPS = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Cardio", "Mobility"] as const;
+export const MUSCLE_GROUPS = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Groin & Hips", "Core", "Cardio", "Mobility"] as const;
 export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 
 export const MUSCLES = {
@@ -17,6 +17,9 @@ export const MUSCLES = {
   Shoulders: ["Front Delts", "Side Delts", "Rear Delts"],
   Arms: ["Biceps", "Triceps", "Forearms"],
   Legs: ["Quads", "Hamstrings", "Glutes", "Calves"],
+  // Its own group (Dec 30, 2026), so a session logged as Legs doesn't count
+  // for them. Groin is the adductors; Hips the hip flexors and rotators.
+  "Groin & Hips": ["Groin", "Hips"],
   Core: ["Upper Abs", "Lower Abs", "Obliques"],
   Cardio: [],
   Mobility: []
@@ -92,7 +95,11 @@ export function currentMuscles(names: readonly MuscleName[], intensity: MuscleIn
 // Cardio and Mobility are tracked as activities instead (ACTIVITY_CATEGORIES).
 export const STRENGTH_GROUPS: MuscleGroup[] = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core"];
 // Every muscle volume, recovery and soreness are tracked on, in display order.
-export const TRACKED_MUSCLES: TrackedMuscle[] = STRENGTH_GROUPS.flatMap(trackedOf);
+// Groin & Hips is tracked beside the strength groups, not one of them: it has
+// its own weekly target and is never a strength session on its own.
+export const HIP_GROUP = "Groin & Hips" satisfies MuscleGroup;
+export const TRACKED_MUSCLES: TrackedMuscle[] = [...STRENGTH_GROUPS, HIP_GROUP].flatMap((group) => trackedOf(group as MuscleGroup));
+export const isHipMuscle = (muscle: TrackedMuscle) => groupOf(muscle) === HIP_GROUP;
 
 // How hard each muscle was worked. A session can set it per muscle ("light
 // chest, heavy tris"); a muscle without its own intensity takes the session's
@@ -116,6 +123,10 @@ export const INTENSITY_RULES: Record<Intensity, { label: string; recoveryDays: n
 // rolling 7 days before); readiness and the hard-day rule stay rolling, since
 // recovery doesn't reset on Monday.
 export const WEEKLY_TARGET_POINTS = 4;
+// Groin and hips: hit at least once a week, however lightly (the owner, Dec
+// 19, 2026).
+export const HIP_TARGET_POINTS = 1;
+export const targetOf = (muscle: TrackedMuscle) => (isHipMuscle(muscle) ? HIP_TARGET_POINTS : WEEKLY_TARGET_POINTS);
 const WEEK_DAYS = 7;
 
 // The Monday of `date`'s week.
@@ -142,7 +153,7 @@ export function cleanIntensity(intensity: MuscleIntensity, names: readonly Muscl
 }
 
 // What the recovery and volume rules need from a logged session.
-export type TrainedSession = { date: string; muscleGroups: MuscleName[]; muscleIntensity: MuscleIntensity; rpe: number | null };
+export type TrainedSession = { date: string; muscleGroups: MuscleName[]; muscleIntensity: MuscleIntensity; rpe: number | null; workoutType?: WorkoutType };
 
 export type Load = {
   points: number; // volume points this calendar week (Monday through today)
@@ -214,8 +225,8 @@ function readyInFor(level: number) {
 export const WEEK_BUCKETS = ["due", "recovering", "covered"] as const;
 export type WeekBucket = (typeof WEEK_BUCKETS)[number];
 
-export function bucketOf(load: Load): WeekBucket {
-  if (load.points >= WEEKLY_TARGET_POINTS) return "covered";
+export function bucketOf(load: Load, target = WEEKLY_TARGET_POINTS): WeekBucket {
+  if (load.points >= target) return "covered";
   return load.readyIn > 0 ? "recovering" : "due";
 }
 
@@ -229,7 +240,10 @@ export function fatigueLevel(soreness: number) {
 function hitsOf<S extends TrainedSession>(sessions: readonly S[], muscle: TrackedMuscle, today: string) {
   return sessions.flatMap((session) => {
     const ago = daysBetween(session.date, today);
-    const name = session.muscleGroups.find((item) => item === groupOf(muscle) || musclesOf(item).includes(muscle));
+    // Pilates works the groin and hips whatever was listed (the owner, Dec 19, 2026).
+    const name =
+      session.muscleGroups.find((item) => item === groupOf(muscle) || musclesOf(item).includes(muscle)) ??
+      (session.workoutType === "pilates" && isHipMuscle(muscle) ? HIP_GROUP : undefined);
     if (ago < 0 || !name) return [];
     const intensity = intensityOf(session, name);
     const rules = INTENSITY_RULES[intensity];
@@ -273,7 +287,7 @@ export function muscleWeekOf<S extends TrainedSession>(
     .sort((a, b) => a.ago - b.ago);
   // The owner's own level for today, if he set one.
   const todayReport = soreness.find((report) => report.muscle === muscle && report.date === today) ?? null;
-  return { muscle, bucket: bucketOf(load), fatigue: fatigueLevel(load.soreness), ...load, hits, todayReport };
+  return { muscle, bucket: bucketOf(load, targetOf(muscle)), fatigue: fatigueLevel(load.soreness), ...load, hits, todayReport };
 }
 
 // How much of a group one day's sessions worked, for the coverage grid's group
@@ -344,7 +358,8 @@ export function activityCategoryOf(type: WorkoutType): ActivityCategory {
 export function activityCategoriesOf(type: WorkoutType, muscles: readonly MuscleName[] = []): ActivityCategory[] {
   const kindOf = (name: MuscleName) =>
     name === "Mobility" ? "mobility" : name === "Cardio" ? "cardio" : groupOf(name) === "Core" ? "core" : "strength";
-  const kinds = new Set<ActivityCategory>(muscles.map(kindOf));
+  // Groin and hips don't say which: a stretch and a Copenhagen plank both hit them.
+  const kinds = new Set<ActivityCategory>(muscles.filter((name) => groupOf(name) !== HIP_GROUP).map(kindOf));
   const byType = activityCategoryOf(type);
   const main: ActivityCategory = !kinds.size
     ? byType
@@ -756,7 +771,7 @@ export function suggestNext(
       if (RANK[illnessCap] < RANK[intensity]) intensity = illnessCap;
       return { muscle, intensity, since: item.since };
     });
-    const accessory = TRACKED_MUSCLES.filter((muscle) => !best.type.muscles.includes(muscle) && !CORE.includes(muscle) && isDue(muscle))
+    const accessory = TRACKED_MUSCLES.filter((muscle) => !best.type.muscles.includes(muscle) && !CORE.includes(muscle) && !isHipMuscle(muscle) && isDue(muscle))
       .sort((a, b) => state.get(b)!.since - state.get(a)!.since)
       .slice(0, MAX_ACCESSORY);
     const bloodFlow = best.type.muscles.filter((muscle) => sorenessStep(state.get(muscle)!.level) >= 1);

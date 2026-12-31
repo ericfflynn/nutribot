@@ -7,7 +7,7 @@ import { listJournalEntries } from "../journal";
 import { listWeighIns, type WeighIn } from "../health/queries";
 import { ZONES, zoneGoalsOf, zoneMinutes } from "../health/zones";
 import { formatHabitAmount, summarizeHabitDay, trackedOn, type Habit, type HabitLog } from "../habits";
-import { TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, weekStartOf } from "../workouts";
+import { TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, targetOf, weekStartOf } from "../workouts";
 import type { BodySources } from "./types";
 
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
@@ -81,7 +81,7 @@ export async function lastWeekOf(
     from,
     to,
     workouts: sessions.map((session) => `${weekday.format(new Date(`${session.date}T00:00:00Z`))} ${session.name}`),
-    musclePoints: TRACKED_MUSCLES.map((muscle) => ({ muscle, points: loadOf(sources.sessions, muscle, to).points, target: WEEKLY_TARGET_POINTS })),
+    musclePoints: TRACKED_MUSCLES.map((muscle) => ({ muscle, points: loadOf(sources.sessions, muscle, to).points, target: targetOf(muscle) })),
     zones: ZONES.filter((zone) => goals[zone.key] != null).map((zone) => ({ zone: zone.key, minutes: minutes[zone.key], goal: goals[zone.key] })),
     weight: inWeek.length ? { first: inWeek[0], last: inWeek.at(-1)!, weekBefore: before } : null,
     habits: sources.habits
@@ -102,7 +102,7 @@ const list = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join
 // trend, and each habit's week.
 export function codeRecap(week: LastWeek): string {
   const sessions = week.workouts.length;
-  const reached = week.musclePoints.filter((item) => item.points >= item.target).map((item) => item.muscle);
+  const reached = week.musclePoints.filter((item) => item.points >= item.target && item.target === WEEKLY_TARGET_POINTS).map((item) => item.muscle);
   const missed = week.musclePoints.filter((item) => item.points === 0).map((item) => item.muscle);
   const lines = [
     sessions ? `${sessions} logged session${sessions === 1 ? "" : "s"} last week.` : "No logged sessions last week.",

@@ -13,7 +13,7 @@ import { getProfile } from "../profile";
 import { describeProfile } from "../profile-core";
 import { describeRecentConversations, summarizeConversations } from "../chat-summaries";
 import { describeLastDays } from "./last-days";
-import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, WEEKLY_TARGET_POINTS, loadOf, muscleCapReasonsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
+import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, HIP_TARGET_POINTS, WEEKLY_TARGET_POINTS, loadOf, targetOf, muscleCapReasonsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
 import { callOf, morningBrief } from "./brief";
 import { buildBodyState } from "./build";
 import { limitsLine, musclesLine, severityLabel } from "../ailments-core";
@@ -288,7 +288,7 @@ How to decide:
 - Heart-rate zone goals (training.zones: this week's workout minutes per zone against the weekly goal, the usual week, the pace): plan cardio toward them. When moderate, vigorous or peak is behind pace and the body allows it, a cardio day or a cardio finisher fits: a steady run or ride for moderate, intervals (4 × 4 minutes hard) for vigorous and peak. Say which zone it's for in the note. Lifting earns little of it. Don't chase minutes on a rest or easy day.
 - Their plan comes first. They lead their own training; you suggest only where they haven't planned. <their_plan>, when present, holds the days they planned themselves (said in chat): its entry for today is today's call, and every later day goes into week as they planned it, with theirs true. Change one of their days only when their body, an ailment or the limits say so (sick, a bad injury, or sore or red enough that you'd advise against it), and then say why in a sentence and change as little as you can. Don't rebuild their week or swap their days around to fit points.
 - Plan like they would: spacing and soreness first, points second. Don't hit a muscle or region again within 2-3 days of working it, or while it's sore: shoulders sore from chest or back means no side delts. A muscle needs its recovery before it's trained again (light ${INTENSITY_RULES.light.recoveryDays} day, medium ${INTENSITY_RULES.medium.recoveryDays}, hard ${INTENSITY_RULES.hard.recoveryDays}; readyIn says when each is ready); that's the least, not the target.
-- Weekly points are a rough guide, not the goal: ${WEEKLY_TARGET_POINTS} points per muscle by Sunday (training.muscles[].points7 is this calendar week so far; light earns ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points}). <week> lists the days left after today and the muscles still short. For the days they haven't planned, a short muscle that's rested and not sore is a good pick, and one short both weeks (lastWeek under ${WEEKLY_TARGET_POINTS}) comes first. Leave a muscle short rather than train it too soon, stack it into a crowded session or add a second session for it. Fill week with each day left (headline, muscles with intensities, finisher, a sentence on why); it's a plan, not a promise, and tomorrow's call starts again from what happened and from their plan.
+- Weekly points are a rough guide, not the goal: ${WEEKLY_TARGET_POINTS} points per muscle by Sunday (training.muscles[].points7 is this calendar week so far; light earns ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points}). Groin and Hips need only ${HIP_TARGET_POINTS}: one hit a week, a stretch or pilates counts, so add them to a finisher or a mobility day when they're short, never a day of their own. <week> lists the days left after today and the muscles still short. For the days they haven't planned, a short muscle that's rested and not sore is a good pick, and one short both weeks (lastWeek under ${WEEKLY_TARGET_POINTS}) comes first. Leave a muscle short rather than train it too soon, stack it into a crowded session or add a second session for it. Fill week with each day left (headline, muscles with intensities, finisher, a sentence on why); it's a plan, not a promise, and tomorrow's call starts again from what happened and from their plan.
 - <profile> is who they are: their direction, goals with their why, what's going on now, and what works for them. Their training preferences there ("no pull day right after a heavy chest day") are their own rules: follow them in today and every planned day, unless their body or an ailment says otherwise, and then say why. When the profile shaped the call (a preference, a goal, a busy week), name it in reasons ("you don't like pull after heavy chest, so legs today").
 - Open ailments (physical.ailments.open) are yours to weigh. Illness is already in the guardrails, and so is a bad (3) injury, which rests the whole region of its muscles. For a mild or hurting injury or pain, guardrails.ailments lists the muscles whose training loads it; decide how much to spare them from its severity, its day and trend (reportedOn, the days in the journal), what they wrote about it, and what's due. Usually that means skipping them or keeping them light for a few days (light rehab work is fine) and training something else; think about cardio that loads it too (running on a sore knee). Say how the plan treats each one in ailments, and name them in the note.
 
@@ -366,11 +366,11 @@ export function weekContext(state: BodyState, guardrails: Guardrails, sources: P
     today: weekdayShort.format(new Date(`${state.meta.date}T00:00:00Z`)),
     daysLeftAfterToday: guardrails.weekLeft ?? weekDaysLeft(state.meta.date),
     short: state.physical.training.muscles
-      .filter((item) => item.points7 < WEEKLY_TARGET_POINTS)
+      .filter((item) => item.points7 < targetOf(item.muscle))
       .map((item) => ({
         muscle: item.muscle,
         points: item.points7,
-        need: WEEKLY_TARGET_POINTS - item.points7,
+        need: targetOf(item.muscle) - item.points7,
         lastWeek: loadOf(sources.sessions, item.muscle, lastSunday).points,
         readyIn: item.readyIn,
         maxToday: capOf.get(item.muscle)?.max ?? null,

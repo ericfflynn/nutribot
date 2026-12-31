@@ -23,8 +23,9 @@ import { runHealthSync } from "./health/sync";
 import { normalizeGeneratedMacroEstimate, type ParsedMacros } from "./macros";
 import { caffeineDay, sugarDay } from "./nutrients";
 import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
-import { listHealthDays, listHealthWorkouts } from "./health/queries";
+import { listHealthDays, listHealthWorkouts, type HealthWorkout } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
+import { WORKOUT_SORTS, findWorkouts } from "./workout-search";
 import { estimateWorkoutZones } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
@@ -231,6 +232,8 @@ function describeMeal(entry: MacroEntry) {
   return `${entry.entry_date} ${entry.meal_type ?? "untyped"} (id ${entry.id}${at}${eaten}): "${entry.raw_text}" = ${macros(entry)}${items ? `\n${items}` : ""}`;
 }
 
+const zoneLine = (w: HealthWorkout) => [w.hrLightMinutes, w.hrModerateMinutes, w.hrVigorousMinutes, w.hrPeakMinutes].map((minutes) => minutes ?? 0).join("/");
+
 function text(value: unknown) {
   return { content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value) }] };
 }
@@ -313,10 +316,10 @@ function logRules(): Record<RuleArea, string> {
 
 ## Workouts
 - muscle_groups holds groups and specific muscles. Groups, each with its muscles: ${MUSCLE_GROUPS.map((group) => (MUSCLES[group].length ? `${group} (${MUSCLES[group].join(", ")})` : group)).join("; ")}.
-- Use a specific muscle when they name it or the exercise clearly targets it ("rear delts", "quads", "lateral raises": Side Delts; "tris": Triceps; "bis": Biceps). Use the group alone when they only say the group ("chest day", "legs") or it's unclear. Never list a group and its own muscles together. A named exercise counts for what it mainly trains (bench press: Chest, Triceps, Front Delts; shrugs: Traps; rows: Lats, Upper Back). Upper Back is the rhomboids and mid back; Traps are their own muscle. Chest is one muscle; older sessions may show Upper/Mid/Lower Chest, which now count as Chest. Push, pull and legs days are Chest/Shoulders/Triceps, Back/Biceps and Legs. Runs, rides and walks are Cardio; pilates is Core unless they say more; yoga and stretching are Mobility.
+- Use a specific muscle when they name it or the exercise clearly targets it ("rear delts", "quads", "lateral raises": Side Delts; "tris": Triceps; "bis": Biceps). Use the group alone when they only say the group ("chest day", "legs") or it's unclear. Never list a group and its own muscles together. A named exercise counts for what it mainly trains (bench press: Chest, Triceps, Front Delts; shrugs: Traps; rows: Lats, Upper Back). Groin is the adductors (Copenhagen planks, adductor machine, Cossack squats, frog stretch); Hips are the hip flexors and rotators (hip flexor stretch, 90/90, pigeon, leg swings). They need one hit a week, and a stretch counts: list them with Mobility for a stretch. Pilates counts for both by itself. Legs doesn't include them. Upper Back is the rhomboids and mid back; Traps are their own muscle. Chest is one muscle; older sessions may show Upper/Mid/Lower Chest, which now count as Chest. Push, pull and legs days are Chest/Shoulders/Triceps, Back/Biceps and Legs. Runs, rides and walks are Cardio; pilates is Core unless they say more; yoga and stretching are Mobility.
 - Stretching, mobility or a few extra moves done inside a workout belong to that same draft, not a draft of their own: "mobility, then light abs and pushups" is one workout with Mobility, Upper Abs, Lower Abs, Chest and Front Delts. Crunches and sit-ups are Upper Abs; leg raises are Lower Abs; planks and "abs" in general are Core.
 - Intensity per muscle is light (mostly stretching and light movement), medium (solid working sets) or hard (heavy or to failure). Each muscle takes its intensity from rpe (1-3 light, 4-6 medium, 7-10 hard) unless muscle_intensity says otherwise. Fill muscle_intensity only for muscles that differ: "light chest, heavy tris" at rpe 8 is muscle_intensity [{Chest, light}].
-- Soreness: each muscle has a level, 0 fresh, 1 slight, 2 sore, 3 very sore. Workouts set it (light 1, medium 2, hard 3) and it fades about 3/4 of a level a day (hard is fresh again in 4 days); the owner can set any muscle's level on the Training tab's body map, which wins. Fresh muscles can go hard, slight up to medium, sore or very sore only light blood-flow work. Weekly volume: light ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points} points per session, aiming for ${WEEKLY_TARGET_POINTS} points per strength muscle each calendar week (Monday to Sunday; points reset on Monday, readiness doesn't, so a muscle hit hard on Sunday is still recovering on Monday). The split (strength 4, cardio 2, mobility 2 sessions) runs Monday to Sunday too. Use these when they ask what to train next.
+- Soreness: each muscle has a level, 0 fresh, 1 slight, 2 sore, 3 very sore. Workouts set it (light 1, medium 2, hard 3) and it fades about 3/4 of a level a day (hard is fresh again in 4 days); the owner can set any muscle's level on the Training tab's body map, which wins. Fresh muscles can go hard, slight up to medium, sore or very sore only light blood-flow work. Weekly volume: light ${INTENSITY_RULES.light.points}, medium ${INTENSITY_RULES.medium.points}, hard ${INTENSITY_RULES.hard.points} points per session, aiming for ${WEEKLY_TARGET_POINTS} points per strength muscle each calendar week (groin and hips just 1) (Monday to Sunday; points reset on Monday, readiness doesn't, so a muscle hit hard on Sunday is still recovering on Monday). The split (strength 4, cardio 2, mobility 2 sessions) runs Monday to Sunday too. Use these when they ask what to train next.
 - Watch workouts can be ignored (accidental recordings, shown as "ignored by the owner" in list_workouts) and restored. When they ask, find it with list_workouts and call draft_ignore_workout.
 - Stretching or mobility on its own has no type of its own: use other (it matches whatever the watch recorded, often core training or aerobics) with Mobility as the muscle, plus any muscles they name. It counts as mobility on the Training tab.
 - workout_type: what the session mainly was: strength for lifting, run, walk, ride, sport (tennis, golf), pilates, yoga, class (spin and other classes), or other. The watch's "Aerobics" is a catch-all recording, not a kind of workout: pick the type from what they did. A few strength moves inside a cardio or mobility session (dead hangs, push-ups during aerobics) don't make it strength; list their muscles, which earn points whatever the type.
@@ -325,10 +328,10 @@ function logRules(): Record<RuleArea, string> {
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
 - untracked is true only when they say they didn't wear the watch. Only then is duration_min filled, and only if they state it.
-- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones for an untracked workout; give them in a few words. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
+- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones for an untracked workout; give them in a few words. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
 - To correct a workout that's already saved (its length, RPE, muscles, day, or whether the watch was worn), including one saved a moment ago in this chat, call draft_workout with edits set to its id (saved_as_workout in saved_drafts, or the session id from list_workouts) and the whole corrected workout: keep everything they didn't change. It replaces the saved one when they tap Update. Never draft it again as a new workout: it would count twice.
 - For past days, or when they describe a workout by its time or type, call list_workouts and pass fitbit_workout_id when their description clearly points to one workout.
-- list_workouts also shows what each workout was logged as (name, muscle groups, RPE). Use it when they ask about recent training or what to train next.
+- list_workouts searches the whole history in one call, with each workout's length, distance, zones and what it was logged as. Use it when they ask about past or recent training: "my longest walk" is workout_type walk sorted by longest, "hardest leg days" is muscle Legs sorted by hardest. Don't split a range into several calls.
 - The tool result says which watch workout was matched. Mention it briefly ("matched to your 6:12 PM weightlifting, 49 min"), or say it will link when the watch syncs.
 - Weekly heart-rate zone goals (moderate, vigorous, peak minutes, Monday to Sunday) are theirs to set: get_health shows the current ones. When they want them changed, call draft_zone_goals with all three (keep the ones they didn't mention); it saves on Save. Give your view if a number looks unrealistic against what they usually do, but the call is theirs. They can also edit them on the Training tab's zone card.`,
     checkins: CHECKIN_PROMPT,
@@ -710,7 +713,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         date,
         ...(edits ? { corrects: `saved workout ${edits.id} (${edits.date} ${edits.name})` } : {}),
         ...(args.untracked
-          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones once saved.` } : "not enough similar watch workouts to estimate from" }
+          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.` } : "not enough similar watch workouts to estimate from" }
           : {}),
         watch: args.untracked
           ? "untracked"
@@ -783,37 +786,45 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
   const listWorkouts = tool(
     "list_workouts",
-    "List workouts in a date range (at most 31 days), newest first: each watch workout with what it was logged as, if anything, plus logged workouts with no watch workout.",
+    "Find workouts over any range, the whole history in one call: each watch workout with its length, distance, heart rate, minutes per zone and what it was logged as, if anything, plus logged workouts with no watch workout. Filter by type or muscle; sort by newest, longest, farthest or hardest (RPE, then average HR).",
     {
-      start_date: localDate,
-      end_date: localDate,
-      unlabeled_only: z.boolean().describe("Only watch workouts nothing has been logged for.")
+      start_date: localDate.optional().describe("Leave out for the whole history."),
+      end_date: localDate.optional().describe("Leave out for today."),
+      unlabeled_only: z.boolean().describe("Only watch workouts nothing has been logged for."),
+      workout_type: z.enum(WORKOUT_TYPES).optional(),
+      muscle: z.enum(CURRENT_MUSCLE_NAMES).optional().describe("Only logged workouts that trained this group or muscle."),
+      sort: z.enum(WORKOUT_SORTS).optional().describe("Default newest."),
+      limit: z.number().int().min(1).max(60).optional().describe("Default 40.")
     },
     async (args) => {
-      if (args.start_date > args.end_date || addDays(args.start_date, 31) < args.end_date) {
-        return errorText("Use a range of at most 31 days, start before end.");
-      }
-      const [workouts, sessions] = await Promise.all([
-        listFitbitWorkouts(db, userName, args.start_date, args.end_date),
-        args.unlabeled_only ? [] : listWorkoutSessions(db, userName, args.start_date, args.end_date)
+      const start = args.start_date ?? "2020-01-01";
+      const end = args.end_date ?? today;
+      if (start > end) return errorText("start_date is after end_date.");
+      const [workouts, sessions, health] = await Promise.all([
+        listFitbitWorkouts(db, userName, start, end),
+        listWorkoutSessions(db, userName, start, end),
+        listHealthWorkouts(userName, start, end)
       ]);
-      const sessionById = new Map(sessions.map((s) => [s.id, s]));
-      const rows = workouts
-        .filter((w) => !args.unlabeled_only || (!w.sessionId && !w.ignored))
-        .map((w) => {
-          const session = w.sessionId ? sessionById.get(w.sessionId) : undefined;
-          const status = session ? `, ${describeSession(session)}` : w.ignored ? ", ignored by the owner" : ", not logged";
-          return { day: w.day, line: `${w.day} ${describeWorkout(w)}${status}` };
-        });
-      // Logged sessions with no watch workout yet, or none at all.
-      for (const s of sessions) {
-        if (s.matchStatus === "linked") continue;
+      const { rows, total } = findWorkouts(workouts, sessions, health, {
+        unlabeledOnly: args.unlabeled_only,
+        workoutType: args.workout_type,
+        muscle: args.muscle,
+        sort: args.sort,
+        limit: args.limit ?? 40
+      });
+      if (!rows.length) return text("No workouts match.");
+      const lines = rows.map((row) => {
+        const zones = row.health?.hrModerateMinutes != null ? `, zones light/moderate/vigorous/peak ${zoneLine(row.health)} min` : "";
+        const miles = row.health?.distanceMiles ? `, ${row.health.distanceMiles.toFixed(1)} mi` : "";
+        if (row.workout) {
+          const status = row.session ? `, ${describeSession(row.session)}` : row.workout.ignored ? ", ignored by the owner" : ", NOT LOGGED";
+          return `${row.day} ${describeWorkout(row.workout)}${miles}${zones}${status}`;
+        }
+        const s = row.session!;
         const minutes = s.durationMin != null ? `, ${s.durationMin} min` : "";
-        const watch = s.matchStatus === "untracked" ? "no watch" : "not linked to a watch workout yet";
-        rows.push({ day: s.date, line: `${s.date} ${describeSession(s)}${minutes} (${watch})` });
-      }
-      rows.sort((a, b) => b.day.localeCompare(a.day));
-      return text(rows.length ? rows.map((row) => row.line).join("\n") : "No workouts in that range.");
+        return `${row.day} ${describeSession(s)}${minutes} (${s.matchStatus === "untracked" ? "no watch" : "not linked to a watch workout yet"})`;
+      });
+      return text(`${lines.join("\n")}${total > rows.length ? `\n(${rows.length} of ${total}; narrow it or raise limit for more.)` : ""}`);
     },
     { annotations: { readOnlyHint: true } }
   );

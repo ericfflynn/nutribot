@@ -224,9 +224,11 @@ export function strainBand(strain: number): StrainBand {
 // rest of the day added. The rest is Fitbit's daily heart-zone minutes (fat
 // burn, cardio, peak) less the workouts' own (moderate, vigorous, peak), and
 // steps taken outside workouts. So a day never scores below a workout in it.
-// `workouts` are that day's watch workouts.
+// `workouts` are that day's watch workouts, plus those done without it with
+// estimated zones (lib/health/zone-estimate.ts, Dec 30, 2026): a day the watch
+// stayed home scores by its workout, even with no watch data at all.
 export function dayStrain(day: HealthDay | undefined, workouts: readonly HealthWorkout[] = []) {
-  if (!day || (day.zoneMinutesFatBurn == null && day.steps == null)) {
+  if ((!day || (day.zoneMinutesFatBurn == null && day.steps == null)) && !workouts.some((workout) => workout.estimate)) {
     return null;
   }
   const sum = (field: (workout: HealthWorkout) => number | null) =>
@@ -234,10 +236,10 @@ export function dayStrain(day: HealthDay | undefined, workouts: readonly HealthW
   const outside = (dayMinutes: number | null, workoutMinutes: number) => Math.max(0, (dayMinutes ?? 0) - workoutMinutes);
   const load =
     sum(workoutLoad) +
-    outside(day.zoneMinutesFatBurn, sum((w) => w.hrModerateMinutes)) +
-    2 * outside(day.zoneMinutesCardio, sum((w) => w.hrVigorousMinutes)) +
-    3 * outside(day.zoneMinutesPeak, sum((w) => w.hrPeakMinutes)) +
-    (outside(day.steps, sum((w) => w.steps)) / 1000) * LOAD_PER_1000_STEPS;
+    outside(day?.zoneMinutesFatBurn ?? null, sum((w) => w.hrModerateMinutes)) +
+    2 * outside(day?.zoneMinutesCardio ?? null, sum((w) => w.hrVigorousMinutes)) +
+    3 * outside(day?.zoneMinutesPeak ?? null, sum((w) => w.hrPeakMinutes)) +
+    (outside(day?.steps ?? null, sum((w) => w.steps)) / 1000) * LOAD_PER_1000_STEPS;
   return strainFromLoad(load);
 }
 
@@ -274,6 +276,13 @@ function workoutLoad(workout: HealthWorkout) {
 export function workoutStrain(workout: HealthWorkout) {
   const load = workoutLoad(workout);
   return load == null ? null : strainFromLoad(load);
+}
+
+// Each day's workouts for strain: the watch's, and the estimated ones.
+export function strainWorkoutsByDay(...lists: (readonly HealthWorkout[])[]) {
+  const byDay = new Map<string, HealthWorkout[]>();
+  for (const workout of lists.flat()) byDay.set(workout.day, [...(byDay.get(workout.day) ?? []), workout]);
+  return byDay;
 }
 
 // The day's workouts together, on the same 0-21 curve: the part of day

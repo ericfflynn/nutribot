@@ -19,7 +19,7 @@ export const HEALTH_PROMPT = `## Health data
 - get_health reads their watch data for any range: sleep (duration, stages, bed and wake times), HRV, resting heart rate, SpO2, breathing rate, VO2 max, skin temperature vs baseline, steps, active calories, heart-zone minutes, the app's Sleep, Recovery and Strain scores, and each day's watch workouts. Data starts in late June 2026.
 - Use it whenever they ask about sleep, recovery, strain, heart rate, trends or how a day went, and to connect what they ate or did to how they recovered. Pull the range you need; for trends, compare against the averages it returns.
 - Heart-rate zones are Fitbit's four: light, moderate, vigorous, peak. Fitbit sets them from heart-rate reserve (moderate from about 40%, vigorous 60%, peak 85%), so the bpm shift a little with resting HR; get_health gives the current bpm. Each workout lists its minutes per zone, and the range's workout totals and the weekly zone goals come at the end; the goals run Monday to Sunday, so for progress pull from this Monday and compare with the share of the week gone; suggest what closes the gap (peak needs hard intervals; peak during lifting counts too). Day "zone min fat burn/cardio/peak" is all-day, the same moderate/vigorous/peak bands. When they talk cardio or zone goals, use these four, not a 5-zone model: moderate is roughly steady aerobic work, vigorous is hard, peak is all-out.
-- Workouts done without the watch have estimated zone minutes, worked out by the app from their own watch workouts of the same type at a similar RPE. get_health lists each one as "Estimated, no watch" and counts it in the range's zone totals, as Training and Today do. Say they're estimates when you use them.
+- Workouts done without the watch have estimated zone minutes, worked out by the app from their own watch workouts of the same type at a similar RPE. get_health lists each one as "Estimated, no watch" and counts it in the range's zone totals, as Training and Today do. Their strain is estimated from the same minutes and counts in the day's strain. Say they're estimates when you use them.
 - Weight: get_health always ends with every weigh-in of the 12 months up to the range's end, in pounds, whatever the range (they go back to March 2026, before the watch data). They weigh in on a smart scale every week or two, so there's only a reading on days they weighed in. Read the trend over weeks, never one reading, when you weigh calories and protein against it.
 - Sleep is dated by the morning they woke up. Today's activity and strain are partial until the day ends.`;
 
@@ -37,7 +37,7 @@ function round(value: number, places = 0) {
 function describeWorkout(w: HealthWorkout) {
   const strain = workoutStrain(w);
   return [
-    `${w.name} ${w.startedAt.slice(11)}`,
+    w.estimate ? `${w.name} (no watch, estimated)` : `${w.name} ${w.startedAt.slice(11)}`,
     w.activeMinutes != null ? `${w.activeMinutes} min` : null,
     w.distanceMiles ? `${round(w.distanceMiles, 1)} mi` : null,
     w.avgHr != null ? `avg HR ${w.avgHr}` : null,
@@ -116,18 +116,20 @@ export function healthTools({ userName, today }: { userName: string; today: stri
         }
         // Recovery needs the 30 days before each scored day as its baseline.
         // Sleep need reads the day before's strain and sick days.
-        const [allDays, workouts, sickDates, bounds, weighIns, goals, estimates] = await Promise.all([
+        const [allDays, workouts, sickDates, bounds, weighIns, goals, estimated] = await Promise.all([
           listHealthDays(userName, addDays(args.start_date, -31), end),
           listHealthWorkouts(userName, addDays(args.start_date, -1), end),
           listSickDates(getPool()!, userName, addDays(args.start_date, -1), end),
           getZoneBounds(userName, end),
           listWeighIns(userName, addDays(end, -365), end),
           getUserGoals(userName),
-          listZoneEstimates(getPool()!, userName, args.start_date, end)
+          listZoneEstimates(getPool()!, userName, addDays(args.start_date, -1), end)
         ]);
+        // In range for the zone totals; the day before too, for its strain.
+        const estimates = estimated.filter((w) => w.day >= args.start_date);
         const zoneGoals = zoneGoalsOf(goals);
         const workoutsByDay = new Map<string, HealthWorkout[]>();
-        for (const w of [...workouts].reverse()) {
+        for (const w of [...workouts, ...estimated].reverse()) {
           workoutsByDay.set(w.day, [...(workoutsByDay.get(w.day) ?? []), w]);
         }
         const shown = allDays.map((day) => day.day).filter((day) => day >= args.start_date);

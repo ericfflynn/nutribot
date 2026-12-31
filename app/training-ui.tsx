@@ -10,6 +10,7 @@ import {
   separateWorkoutAction,
   updateWorkoutSessionAction
 } from "./actions";
+import { BottomSheet } from "./bottom-sheet";
 import { openChat } from "./chat-sheet";
 import {
   INTENSITIES,
@@ -63,15 +64,18 @@ export function LabelButton({
   prompt,
   workoutId,
   date,
-  defaultType
+  defaultType,
+  open = false
 }: {
   prompt: string;
   workoutId: string;
   date: string;
   defaultType: WorkoutType;
+  // Start on the picker, not the buttons.
+  open?: boolean;
 }) {
   const router = useRouter();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(open);
   const [muscles, setMuscles] = useState<MuscleName[]>([]);
   const [intensity, setIntensity] = useState<MuscleIntensity>({});
   const [effort, setEffort] = useState("");
@@ -146,6 +150,24 @@ export function LabelButton({
         </button>
       </div>
     </div>
+  );
+}
+
+// The Label shortcut on Today's timeline (Dec 30, 2026): the same picker as
+// Training's, in a sheet. Saving refreshes the page, which drops the button.
+export function TimelineLabel({ title, ...label }: { title: string; prompt: string; workoutId: string; date: string; defaultType: WorkoutType }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="timeline-label">
+      <button type="button" className="pill-button" onClick={() => setOpen(true)}>
+        Label
+      </button>
+      {open ? (
+        <BottomSheet title={title} onClose={() => setOpen(false)}>
+          <LabelButton {...label} open />
+        </BottomSheet>
+      ) : null}
+    </span>
   );
 }
 

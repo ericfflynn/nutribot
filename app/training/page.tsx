@@ -20,6 +20,7 @@ import {
   ACTIVITY_LABELS,
   INTENSITY_RULES,
   bucketOf,
+  targetOf,
   fatigueLevel,
   intensityOf,
   muscleWeekOf,
@@ -201,7 +202,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
     const load = state ? { points: state.points7, soreness: state.soreness, readyIn: state.readyIn } : view;
     return {
       muscle,
-      bucket: bucketOf(load),
+      bucket: bucketOf(load, targetOf(muscle)),
       points: load.points,
       readyIn: load.readyIn,
       fatigue: fatigueLevel(load.soreness),
@@ -310,7 +311,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   })).sort(
     (a, b) => (b.ago ?? Infinity) - (a.ago ?? Infinity) || TRACKED_MUSCLES.indexOf(a.muscle) - TRACKED_MUSCLES.indexOf(b.muscle)
   );
-  const notDone = muscleWeek.filter((item) => item.points < DONE_AT).length;
+  const notDone = muscleWeek.filter((item) => item.points < Math.min(DONE_AT, targetOf(item.muscle))).length;
 
   const split = splitOf(splitKinds(sessions, fitbit, weekStartOf(today), today))
     .filter((entry) => entry.target != null)
@@ -361,7 +362,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="missing-pills">
           {muscleWeek.map((item) => {
-            const done = item.points >= DONE_AT;
+            const done = item.points >= Math.min(DONE_AT, targetOf(item.muscle));
             const untouched = item.points === 0;
             return (
               <span key={item.muscle} className={[done ? "done" : null, untouched ? "untouched" : null].filter(Boolean).join(" ") || undefined}>
@@ -371,7 +372,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             );
           })}
         </div>
-        <p className="footnote">Days since last worked. Red is not worked yet this week; ✓ has 2 points.</p>
+        <p className="footnote">Days since last worked. Red is not worked yet this week; ✓ has 2 points (groin and hips, 1).</p>
       </section>
 
 

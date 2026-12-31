@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteSorenessAction, logSorenessAction } from "./actions";
 import { BODY_BACK, BODY_FRONT, BODY_VIEWBOX } from "./body-map-paths";
-import { SORENESS_LEVELS, WEEKLY_TARGET_POINTS, sorenessStep, type TrackedMuscle, type WeekBucket } from "@/lib/workouts";
+import { SORENESS_LEVELS, sorenessStep, targetOf, type TrackedMuscle, type WeekBucket } from "@/lib/workouts";
 
 export type MuscleView = {
   muscle: TrackedMuscle;
@@ -118,7 +118,7 @@ export function BodyMap({ muscles }: { muscles: MuscleView[] }) {
       <ul className="visually-hidden">
         {muscles.map((item) => (
           <li key={item.muscle}>
-            {item.muscle}: {fatigueLabel(item)}; {item.points} of {WEEKLY_TARGET_POINTS} points, {BUCKET_LABELS[item.bucket].toLowerCase()}
+            {item.muscle}: {fatigueLabel(item)}; {item.points} of {targetOf(item.muscle)} points, {BUCKET_LABELS[item.bucket].toLowerCase()}
           </li>
         ))}
       </ul>
@@ -146,7 +146,7 @@ function MuscleDetail({ view, onClose }: { view: MuscleView; onClose: () => void
       <div className="muscle-detail-head">
         <strong>{view.muscle}</strong>
         <span className={`muscle-state ${view.bucket}`}>
-          {view.points}/{WEEKLY_TARGET_POINTS} · {BUCKET_LABELS[view.bucket]}
+          {view.points}/{targetOf(view.muscle)} · {BUCKET_LABELS[view.bucket]}
         </span>
         <button type="button" className="text-button" onClick={onClose} aria-label="Close">
           Done
