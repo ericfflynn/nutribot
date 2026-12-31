@@ -111,6 +111,7 @@ WorkoutDraft = {
   notes, questions[],          // the only question asked is how hard it was
   match: { status: "matched" | "ambiguous" | "none", match: FitbitWorkout | null, alternatives: FitbitWorkout[] },
   estimate?: { zones, duration, strain } | null, // untracked only: shown on the card, worked out again on read
+  tuned?: { strain?, zones? } | null, // the owner's numbers over it, typed on the card or given in chat
   linked_by: "auto" | "user" | null,
   edits?: WorkoutEditTarget | null, // the saved workout this corrects, as it was
   saved_id: string | null,     // workout_sessions.id once saved

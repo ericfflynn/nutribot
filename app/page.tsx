@@ -731,7 +731,7 @@ export default async function Home({ searchParams }: PageProps) {
       sort: 24 * 60,
       color: STRAIN_COLOR,
       title: workout.name,
-      detail: `${workout.activeMinutes} min · not on the watch, estimated`,
+      detail: `${workout.activeMinutes} min · not on the watch, ${workout.tuned ? "your numbers" : "estimated"}`,
       value: workoutStrain(workout)?.toFixed(1),
       unit: "strain",
       valueColor: "var(--strain-ink)"

@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 import { addDays } from "../dates";
 import type { WorkoutType } from "../workouts";
 import type { HealthWorkout } from "./queries";
+import { cleanTuned, withTuned } from "./tuned";
 import { ZONES, type ZoneMinutes } from "./zone-core";
 
 // Watch workouts this far back are the history.
@@ -105,9 +106,10 @@ export function estimatedWorkout(session: { id: string; day: string; name: strin
 // `estimate` holds how it was worked out; an `estimated` id prefix keeps them
 // apart from the watch's.
 export async function listZoneEstimates(db: Pick<Pool, "query">, userName: string, from: string, to: string): Promise<HealthWorkout[]> {
-  const { rows: untracked } = await db.query<{ id: string; day: string; name: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null }>(
+  const { rows: untracked } = await db.query<{ id: string; day: string; name: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null; tuned: unknown }>(
     `
-    select id::text as id, entry_date::text as day, name, workout_type as "workoutType", rpe::float8 as rpe, duration_min as "durationMin"
+    select id::text as id, entry_date::text as day, name, workout_type as "workoutType", rpe::float8 as rpe, duration_min as "durationMin",
+      tuned_estimate as tuned
     from public.workout_sessions
     where user_name = $1 and match_status = 'untracked' and entry_date >= $2::date and entry_date <= $3::date
     `,
@@ -117,6 +119,6 @@ export async function listZoneEstimates(db: Pick<Pool, "query">, userName: strin
   const watched = await watchedHistory(db, userName, to);
   return untracked.flatMap((session) => {
     const estimate = estimateZones(session, watched);
-    return estimate ? [estimatedWorkout(session, estimate)] : [];
+    return estimate ? [withTuned(estimatedWorkout(session, estimate), cleanTuned(session.tuned))] : [];
   });
 }

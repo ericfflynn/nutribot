@@ -2717,13 +2717,58 @@ button.fab {
 
 .draft-estimate {
   display: grid;
-  gap: 2px;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .draft-estimate p {
   margin: 0;
-  color: var(--muted);
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.draft-estimate-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.draft-estimate-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.draft-estimate-grid label {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  font-size: 11px;
+}
+
+/* 16px keeps iOS from zooming in on focus */
+.draft-estimate-grid input,
+.draft-estimate-grid strong {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.draft-estimate-grid strong {
+  padding: 2px 0;
+  border: 0;
+  background: none;
 }
 
 .draft-picker {

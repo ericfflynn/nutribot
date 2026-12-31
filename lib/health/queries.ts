@@ -47,6 +47,10 @@ export type HealthWorkout = {
   // Set on a workout done without the watch whose zone minutes were
   // estimated (lib/health/zone-estimate.ts): how.
   estimate?: string;
+  // The owner set some of its numbers (lib/health/tuned.ts); tunedStrain is
+  // their strain for it, when they set one.
+  tuned?: boolean;
+  tunedStrain?: number;
 };
 
 export type HealthSyncRun = {

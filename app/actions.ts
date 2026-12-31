@@ -1,5 +1,6 @@
 "use server";
 
+import { cleanTuned, type TunedEstimate } from "@/lib/health/tuned";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { undoMemoryNote } from "@/lib/memories";
@@ -391,10 +392,13 @@ export type DraftActionResult = { ok: true; draft: Draft } | { ok: false; error:
 // Saves a chat draft from the server's stored copy, never from client data.
 // For workouts, fitbitWorkoutId overrides the match: an id picks that watch
 // workout, null saves it unlinked (pending), undefined keeps the suggestion.
+// tuned is the strain and zone minutes set on an untracked workout's card
+// (null: the estimate); undefined keeps what the draft had.
 export async function saveDraftAction(
   messageId: string,
   draftId: string,
-  fitbitWorkoutId?: string | null
+  fitbitWorkoutId?: string | null,
+  tuned?: TunedEstimate | null
 ): Promise<DraftActionResult> {
   const user = await getSessionUser();
   const db = getPool();
@@ -492,6 +496,7 @@ export async function saveDraftAction(
       } else {
         let healthRecordKey = stored.untracked ? null : (stored.match.match?.id ?? null);
         let linkedBy = stored.linked_by;
+        const tunedNow = !stored.untracked ? null : tuned === undefined ? (stored.tuned ?? null) : cleanTuned(tuned);
         if (fitbitWorkoutId !== undefined && !stored.untracked) {
           healthRecordKey = fitbitWorkoutId;
           linkedBy = fitbitWorkoutId ? "user" : null;
@@ -515,7 +520,8 @@ export async function saveDraftAction(
           timeHint: stored.time_hint,
           untracked: stored.untracked,
           healthRecordKey,
-          linkedBy
+          linkedBy,
+          tuned: tunedNow
         };
         if (stored.edits) {
           if (!(await overwriteWorkoutSession(client, user.name, stored.edits.id, input))) throw new Error("That workout no longer exists.");
@@ -524,7 +530,7 @@ export async function saveDraftAction(
           savedId = await saveWorkoutSession(client, user.name, input);
         }
         revalidatePath("/training");
-        saved = { ...stored, linked_by: linkedBy, saved_id: savedId };
+        saved = { ...stored, linked_by: linkedBy, tuned: tunedNow, saved_id: savedId };
       }
       return { draft: saved, result: saved };
     });

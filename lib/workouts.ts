@@ -1,6 +1,7 @@
 // Logged workouts (workout_sessions) and how they're matched to Fitbit
 // workouts (health_workouts). Matching is deterministic code; the chat brain
 // only supplies the clues: type, date, an optional time window.
+import type { TunedEstimate } from "./health/tuned";
 import type { Pool } from "pg";
 
 // Muscles are picked group first, then specific muscles. A session stores a
@@ -1065,6 +1066,8 @@ export type WorkoutSessionInput = {
   healthRecordKey: string | null;
   linkedBy: "auto" | "user" | null;
   countsAs?: TagKind[] | null;
+  // The owner's own strain and zone minutes; kept only on untracked workouts.
+  tuned?: TunedEstimate | null;
 };
 
 export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: string, input: WorkoutSessionInput) {
@@ -1074,9 +1077,9 @@ export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: stri
     insert into public.workout_sessions (
       user_name, entry_date, name, workout_type, muscle_groups, rpe, duration_min,
       match_status, health_record_key, linked_by, time_hint_start, time_hint_end, raw_text, notes,
-      muscle_intensity, counts_as
+      muscle_intensity, counts_as, tuned_estimate
     )
-    values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11::time, $12::time, $13, $14, $15::jsonb, $16)
+    values ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11::time, $12::time, $13, $14, $15::jsonb, $16, $17::jsonb)
     returning id::text
     `,
     [
@@ -1095,7 +1098,8 @@ export async function saveWorkoutSession(db: Pick<Pool, "query">, userName: stri
       input.rawText,
       input.notes || null,
       JSON.stringify(cleanIntensity(input.muscleIntensity, input.muscleGroups)),
-      cleanTags(input.countsAs, input.workoutType, input.muscleGroups)
+      cleanTags(input.countsAs, input.workoutType, input.muscleGroups),
+      status === "untracked" && input.tuned ? JSON.stringify(input.tuned) : null
     ]
   );
   return rows[0].id;
@@ -1302,13 +1306,16 @@ export type WorkoutEditTarget = {
   matchStatus: WorkoutSession["matchStatus"];
   healthRecordKey: string | null;
   linkedBy: "auto" | "user" | null;
+  // Missing on drafts made before it existed.
+  tuned?: TunedEstimate | null;
 };
 
 export async function getWorkoutEditTarget(db: Pick<Pool, "query">, userName: string, id: string): Promise<WorkoutEditTarget | null> {
   const { rows } = await db.query<WorkoutEditTarget>(
     `
     select id::text as "id", entry_date::text as "date", name, rpe::float8 as "rpe", duration_min as "durationMin",
-      counts_as as "countsAs", match_status as "matchStatus", health_record_key as "healthRecordKey", linked_by as "linkedBy"
+      counts_as as "countsAs", match_status as "matchStatus", health_record_key as "healthRecordKey", linked_by as "linkedBy",
+      tuned_estimate as "tuned"
     from public.workout_sessions
     where user_name = $1 and id::text = $2
     `,
@@ -1340,7 +1347,7 @@ export async function overwriteWorkoutSession(db: Pick<Pool, "query">, userName:
     update public.workout_sessions
     set entry_date = $3::date, name = $4, workout_type = $5, muscle_groups = $6, rpe = $7, duration_min = $8,
       match_status = $9, health_record_key = $10, linked_by = $11, time_hint_start = $12::time, time_hint_end = $13::time,
-      raw_text = $14, notes = $15, muscle_intensity = $16::jsonb, counts_as = $17
+      raw_text = $14, notes = $15, muscle_intensity = $16::jsonb, counts_as = $17, tuned_estimate = $18::jsonb
     where id = $1 and user_name = $2
     `,
     [
@@ -1360,7 +1367,8 @@ export async function overwriteWorkoutSession(db: Pick<Pool, "query">, userName:
       input.rawText,
       input.notes || null,
       JSON.stringify(cleanIntensity(input.muscleIntensity, input.muscleGroups)),
-      cleanTags(input.countsAs, input.workoutType, input.muscleGroups)
+      cleanTags(input.countsAs, input.workoutType, input.muscleGroups),
+      status === "untracked" && input.tuned ? JSON.stringify(input.tuned) : null
     ]
   );
   return (rowCount ?? 0) > 0;

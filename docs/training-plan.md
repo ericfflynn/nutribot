@@ -27,13 +27,14 @@ One row per logged workout, whether Fitbit saw it or not. Definition in `supabas
 | `health_record_key` | The linked `health_workouts.id`. Unique per user. |
 | `linked_by` | `auto` (the matcher) or `user` (picked in the card or named in chat). |
 | `time_hint_start`, `time_hint_end` | Local window from "this morning", used when matching later. |
+| `tuned_estimate` | The owner's own `strain` and `zones` for an untracked workout; null uses the estimate. |
 | `raw_text`, `notes` | What was written, and an optional note. |
 
 Matching rules are in [brain.md](brain.md#matching-workouts-to-fitbit).
 
 ### Zone minutes for untracked workouts
 
-A workout logged without the watch (`untracked`) gets an estimate of its heart rate zone minutes (`lib/health/zone-estimate.ts`, December 13, 2026): the owner's watch workouts of the same type at RPE within 1 give minutes per zone per minute, times the stated or usual length. Estimates count in the week's zone totals and goals on Today and Training, the call, the recap and the chat's `get_health`; the Training zone card says when a total includes them. They are worked out when read, never stored. Since December 30, 2026 they also count in the day's strain ([scores.md](scores.md)). bpm and calories aren't estimated. More in [body-state.md](body-state.md).
+A workout logged without the watch (`untracked`) gets an estimate of its heart rate zone minutes (`lib/health/zone-estimate.ts`, December 13, 2026): the owner's watch workouts of the same type at RPE within 1 give minutes per zone per minute, times the stated or usual length. Estimates count in the week's zone totals and goals on Today and Training, the call, the recap and the chat's `get_health`; the Training zone card says when a total includes them. They are worked out when read, never stored. The owner can set their own strain and zone minutes on the chat's workout card (or by telling the chat): those are stored in `tuned_estimate` and count instead, wherever the estimate would (`lib/health/tuned.ts`, December 30, 2026). All four zones are kept once one is changed; strain follows the zones until it's set itself; both stay through later edits until "Use estimate". Since December 30, 2026 they also count in the day's strain ([scores.md](scores.md)). bpm and calories aren't estimated. More in [body-state.md](body-state.md).
 
 ## Muscle groups
 

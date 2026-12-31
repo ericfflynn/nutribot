@@ -394,6 +394,12 @@ alter table public.workout_sessions
 alter table public.workout_sessions
   add column if not exists counts_as text[];
 
+-- The owner's own numbers for an untracked workout, over the estimate
+-- (Dec 30, 2026): {"strain": 13, "zones": {"light", "moderate", "vigorous",
+-- "peak"}}, each part optional. Null uses the estimate (lib/health/tuned.ts).
+alter table public.workout_sessions
+  add column if not exists tuned_estimate jsonb;
+
 create index if not exists workout_sessions_user_date_idx
   on public.workout_sessions (user_name, entry_date desc);
 

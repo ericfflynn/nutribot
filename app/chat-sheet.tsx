@@ -7,7 +7,9 @@ import { useRouter } from "next/navigation";
 import { discardDraftAction, newChatAction, saveDraftAction, undoMemoryAction } from "./actions";
 import { ChatText } from "./chat-text";
 import { TagChip } from "./journal-ui";
+import { cleanTunedValue, tunedFrom, tunedStrainOf, tunedValues, type TunedEstimate, type TunedField } from "@/lib/health/tuned";
 import { ZONES } from "@/lib/health/zone-core";
+import { estimatedWorkout } from "@/lib/health/zone-estimate";
 import type { Draft, IgnoreDraft, MealDraft, WorkoutDraft, ZoneGoalsDraft } from "@/lib/brain";
 import type { HabitDraft, HabitsDraft, JournalDraft } from "@/lib/brain-checkin";
 import type { FeedbackDraft } from "@/lib/feedback";
@@ -55,7 +57,7 @@ function clockLabel(time: string) {
 type DraftHandlers = {
   today: string;
   superseded: boolean;
-  onSave: (fitbitWorkoutId?: string | null) => Promise<void>;
+  onSave: (fitbitWorkoutId?: string | null, tuned?: TunedEstimate | null) => Promise<void>;
   onDiscard: () => Promise<void>;
 };
 
@@ -148,11 +150,93 @@ function MealCard({ draft, today, superseded, onSave, onDiscard }: { draft: Meal
   );
 }
 
+// What's typed over an untracked workout's estimate, by field; a field not
+// here follows the estimate.
+type Tunes = Partial<Record<TunedField, string>>;
+
+const tunesOf = (tuned: TunedEstimate | null | undefined): Tunes =>
+  Object.fromEntries(Object.entries(tunedValues(tuned)).map(([field, value]) => [field, String(value)]));
+
+const numbersOf = (tunes: Tunes) =>
+  Object.fromEntries(
+    Object.entries(tunes).map(([field, typed]) => [field, typed.trim() ? cleanTunedValue(field as TunedField, Number(typed.replace(",", "."))) : null])
+  ) as Partial<Record<TunedField, number | null>>;
+
+const TUNE_FIELDS: { key: TunedField; label: string }[] = [{ key: "strain", label: "Strain" }, ...ZONES.map(({ key, label }) => ({ key, label }))];
+
+// Strain and minutes per zone for a workout without the watch: the estimate,
+// each number editable by how it felt. Strain follows the zones until it's set.
+function EstimateFields({
+  draft,
+  estimate,
+  open,
+  values,
+  onChange
+}: {
+  draft: WorkoutDraft;
+  estimate: NonNullable<WorkoutDraft["estimate"]>;
+  open: boolean;
+  values: Tunes;
+  onChange: (values: Tunes) => void;
+}) {
+  const tuned = tunedFrom(numbersOf(values), estimate.zones);
+  const workout = estimatedWorkout(
+    { id: draft.id, day: draft.date, name: draft.name, rpe: draft.rpe },
+    { minutes: estimate.zones, duration: estimate.duration, basis: "" }
+  );
+  const shown = (field: TunedField) =>
+    field === "strain" ? (tunedStrainOf(workout, tuned)?.toFixed(1) ?? "") : String((tuned?.zones ?? estimate.zones)[field]);
+  // An emptied or unreadable box goes back to the estimate.
+  const settle = (field: TunedField) => {
+    if (values[field] === undefined) return;
+    const { [field]: typed, ...rest } = values;
+    const value = numbersOf({ [field]: typed })[field];
+    onChange(value == null ? rest : { ...rest, [field]: field === "strain" ? value.toFixed(1) : String(value) });
+  };
+  return (
+    <div className="draft-estimate">
+      <div className="draft-estimate-head">
+        <span>
+          {tuned ? "Your numbers" : "Estimated"}
+          {draft.duration_min ? "" : ` for ${estimate.duration} min, your usual`}
+        </span>
+        {open && tuned ? (
+          <button type="button" className="text-button" onClick={() => onChange({})}>
+            Use estimate
+          </button>
+        ) : null}
+      </div>
+      <div className="draft-estimate-grid">
+        {TUNE_FIELDS.map(({ key, label }) => (
+          <label key={key}>
+            {open ? (
+              <input
+                type="text"
+                inputMode={key === "strain" ? "decimal" : "numeric"}
+                aria-label={key === "strain" ? "Strain" : `${label} minutes`}
+                value={values[key] ?? shown(key)}
+                onFocus={(event) => event.target.select()}
+                onChange={(event) => onChange({ ...values, [key]: event.target.value })}
+                onBlur={() => settle(key)}
+              />
+            ) : (
+              <strong>{shown(key)}</strong>
+            )}
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <p>Zones in minutes</p>
+    </div>
+  );
+}
+
 function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: WorkoutDraft } & DraftHandlers) {
   const [busy, setBusy] = useState(false);
   // "" means not linked yet; otherwise a Fitbit workout id.
   const [choice, setChoice] = useState(draft.match.match?.id ?? "");
   const [changing, setChanging] = useState(false);
+  const [tunes, setTunes] = useState<Tunes>(() => tunesOf(draft.tuned));
   const day = dayLabel(draft.date, today);
   const candidates = [draft.match.match, ...draft.match.alternatives].filter((w): w is FitbitWorkout => Boolean(w));
   const chosen = candidates.find((w) => w.id === choice) ?? null;
@@ -208,20 +292,7 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
         ) : null}
       </div>
       {draft.untracked && draft.estimate ? (
-        <div className="draft-estimate">
-          <p>
-            Estimated
-            {draft.duration_min ? "" : ` for ${draft.estimate.duration} min, your usual`}
-          </p>
-          <div className="draft-macros">
-            {draft.estimate.strain != null ? <span>Strain {draft.estimate.strain.toFixed(1)}</span> : null}
-            {ZONES.filter((zone) => draft.estimate!.zones[zone.key] > 0).map((zone) => (
-              <span key={zone.key}>
-                {draft.estimate!.zones[zone.key]} min {zone.key}
-              </span>
-            ))}
-          </div>
-        </div>
+        <EstimateFields draft={draft} estimate={draft.estimate} open={open} values={tunes} onChange={setTunes} />
       ) : null}
       {changing && open ? (
         <ul className="draft-picker">
@@ -246,7 +317,9 @@ function WorkoutCard({ draft, today, superseded, onSave, onDiscard }: { draft: W
         draft={draft}
         superseded={superseded}
         busy={busy}
-        onSave={run(() => onSave(overridden ? choice || null : undefined))}
+        onSave={run(() =>
+          onSave(overridden ? choice || null : undefined, draft.untracked && draft.estimate ? tunedFrom(numbersOf(tunes), draft.estimate.zones) : undefined)
+        )}
         onDiscard={run(onDiscard)}
       />
     </div>
@@ -887,8 +960,8 @@ export function ChatThread({
               const handlers: DraftHandlers = {
                 today,
                 superseded,
-                onSave: async (fitbitWorkoutId) => {
-                  const result = await saveDraftAction(message.id, draft.id, fitbitWorkoutId);
+                onSave: async (fitbitWorkoutId, tuned) => {
+                  const result = await saveDraftAction(message.id, draft.id, fitbitWorkoutId, tuned);
                   if (result.ok) {
                     replaceDraft(message.id, result.draft);
                     router.refresh();

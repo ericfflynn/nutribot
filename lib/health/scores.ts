@@ -215,6 +215,11 @@ function strainFromLoad(load: number) {
   return Math.round(STRAIN_MAX * (1 - Math.exp(-load / STRAIN_SCALE)) * 10) / 10;
 }
 
+// The load behind a strain: the curve backwards, for a strain the owner set.
+function loadFromStrain(strain: number) {
+  return -STRAIN_SCALE * Math.log(1 - Math.min(strain, STRAIN_MAX - 0.1) / STRAIN_MAX);
+}
+
 // Whoop's bands: light 0-9, moderate 10-13, strenuous 14-17, all out 18-21.
 export function strainBand(strain: number): StrainBand {
   return strain >= 18 ? "All out" : strain >= 14 ? "Strenuous" : strain >= 10 ? "Moderate" : "Light";
@@ -254,8 +259,9 @@ const RPE_WEIGHT = 0.5;
 // A workout's load: time in each heart-rate zone, blended with perceived
 // effort (RPE × minutes) when the workout was logged with an RPE. Heart rate
 // alone misses lifting that feels hard without raising it much. Null with no
-// zone data.
+// zone data. A strain the owner set wins.
 function workoutLoad(workout: HealthWorkout) {
+  if (workout.tunedStrain != null) return loadFromStrain(workout.tunedStrain);
   const zones = [workout.hrLightMinutes, workout.hrModerateMinutes, workout.hrVigorousMinutes, workout.hrPeakMinutes];
   if (zones.every((minutes) => minutes == null)) {
     return null;

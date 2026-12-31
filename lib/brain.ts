@@ -27,6 +27,7 @@ import { listHealthDays, listHealthWorkouts, type HealthWorkout } from "./health
 import { describeLookups, type Lookup } from "./lookups";
 import { WORKOUT_SORTS, findWorkouts } from "./workout-search";
 import { workoutStrain } from "./health/scores";
+import { cleanTuned, tunedFrom, tunedValues, withTuned, type TunedEstimate } from "./health/tuned";
 import type { ZoneMinutes } from "./health/zone-core";
 import { estimateWorkoutZones, estimatedWorkout } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
@@ -118,6 +119,8 @@ export type WorkoutDraft = {
   // Untracked only: what the app will count for it, as shown on the card.
   // Worked out again whenever it's read, so saving doesn't store it.
   estimate?: { zones: ZoneMinutes; duration: number; strain: number | null } | null;
+  // The owner's own numbers over the estimate, set on the card or in chat.
+  tuned?: TunedEstimate | null;
   // "user" when the owner or their message picked the Fitbit workout.
   linked_by: "auto" | "user" | null;
   // Set when saving overwrites a saved workout instead of adding one.
@@ -336,7 +339,7 @@ function logRules(): Record<RuleArea, string> {
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
 - untracked is true only when they say they didn't wear the watch. Only then is duration_min filled, and only if they state it.
-- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones, with the workout's strain (0-21), for an untracked workout. Always give both in a sentence, as estimates; the card shows them too. If they didn't say how long it was, say which length you assumed. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
+- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones, with the workout's strain (0-21), for an untracked workout. Always give both in a sentence, as estimates; the card shows them too. If they didn't say how long it was, say which length you assumed. They can change the strain and each zone's minutes on the card before saving, by how it felt, or tell you (tuned); their numbers count instead of the estimate and stay through later edits. When the result has their_numbers, give those, not the estimate. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
 - To correct a workout that's already saved (its length, RPE, muscles, day, or whether the watch was worn), including one saved a moment ago in this chat, call draft_workout with edits set to its id (saved_as_workout in saved_drafts, or the session id from list_workouts) and the whole corrected workout: keep everything they didn't change. It replaces the saved one when they tap Update. Never draft it again as a new workout: it would count twice.
 - For past days, or when they describe a workout by its time or type, call list_workouts and pass fitbit_workout_id when their description clearly points to one workout.
 - list_workouts searches the whole history in one call, with each workout's length, distance, zones and what it was logged as. Use it when they ask about past or recent training: "my longest walk" is workout_type walk sorted by longest, "hardest leg days" is muscle Legs sorted by hardest. Don't split a range into several calls.
@@ -630,6 +633,17 @@ export async function runBrain(message: string, context: BrainContext): Promise<
       questions: z.array(z.string()).describe("Only how hard it was, when rpe is null."),
       replaces: z.string().optional().describe("Id of an open draft this revises."),
       edits: z.string().optional().describe("Id of a saved workout (saved_as_workout, or a session id from list_workouts) this draft corrects."),
+      tuned: z
+        .object({
+          strain: z.number().min(0).max(21).optional(),
+          light: z.number().int().min(0).optional(),
+          moderate: z.number().int().min(0).optional(),
+          vigorous: z.number().int().min(0).optional(),
+          peak: z.number().int().min(0).optional()
+        })
+        .nullable()
+        .optional()
+        .describe("Untracked only: strain or zone minutes they gave themselves, in place of the estimate; only the ones they named. Null goes back to the estimate. Leave out otherwise: numbers they set before are kept."),
       second_workout: z.boolean().optional().describe("True only when they really did the same kind of workout twice that day.")
     },
     async (args) => {
@@ -701,7 +715,11 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
       const durationMin = args.untracked ? args.duration_min : null;
       const estimate = args.untracked ? await estimateWorkoutZones(db, userName, { date, workoutType: args.workout_type, rpe: args.rpe, durationMin }) : null;
-      const estimatedStrain = estimate ? workoutStrain(estimatedWorkout({ id: target.id!, day: date, name: args.name, rpe: args.rpe }, estimate)) : null;
+      const estimated = estimate ? estimatedWorkout({ id: target.id!, day: date, name: args.name, rpe: args.rpe }, estimate) : null;
+      // Numbers they set stay through a revision or an edit, unless given again.
+      const keptTuned = (target.previous?.type === "workout" ? target.previous.tuned : null) ?? cleanTuned(edits?.tuned);
+      const tuned = !estimate || args.tuned === null ? null : args.tuned ? tunedFrom({ ...tunedValues(keptTuned), ...args.tuned }, estimate.minutes) : keptTuned;
+      const counted = estimated ? withTuned(estimated, tuned) : null;
       drafts.set(target.id!, {
         type: "workout",
         id: target.id!,
@@ -723,7 +741,8 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         notes: args.notes,
         questions: args.questions,
         match,
-        estimate: estimate ? { zones: estimate.minutes, duration: estimate.duration, strain: estimatedStrain } : null,
+        estimate: estimate ? { zones: estimate.minutes, duration: estimate.duration, strain: workoutStrain(estimated!) } : null,
+        tuned,
         linked_by: linkedBy,
         edits,
         saved_id: null
@@ -733,7 +752,10 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         date,
         ...(edits ? { corrects: `saved workout ${edits.id} (${edits.date} ${edits.name})` } : {}),
         ...(args.untracked
-          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.`, workout_strain: estimatedStrain } : "not enough similar watch workouts to estimate from" }
+          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.`, workout_strain: workoutStrain(estimated!) } : "not enough similar watch workouts to estimate from",
+              ...(tuned && counted
+                ? { their_numbers: { zones: tuned.zones ?? estimate!.minutes, workout_strain: workoutStrain(counted), how: "They set these; they count instead of the estimate." } }
+                : {}) }
           : {}),
         watch: args.untracked
           ? "untracked"
