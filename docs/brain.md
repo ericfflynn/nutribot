@@ -122,10 +122,6 @@ A draft revised in a later reply keeps its id, so the sheet shows only the lates
 
 Meals and workouts saved from the conversation and deleted since are passed as `<deleted_since>` (`deletedDraftsFrom` in `lib/chat.ts`) and left out of `<saved_drafts>`. The old messages still say they were saved, and without this the chat answered "I already have this one" when a deleted workout was sent again.
 
-## What the chat knows about the app
-
-`lib/app-features.ts` lists everything the app can do: what, where the owner does it, and what the chat can do about it. The whole list is in the prompt of every conversation (`APP_PROMPT`), so the chat doesn't depend on finding the right doc. `tests/app-features.test.ts` fails when a server action, chat tool or page isn't on it, or is listed and gone. A feature that adds none of those has to be added by hand. Added December 30, 2026, after the chat said the app couldn't estimate zone minutes without the watch, which it had done since December 13.
-
 ## Matching workouts to Fitbit
 
 Claude supplies the clues: type, date, an optional time window, and whether the watch was worn. `chooseMatch` in `lib/workouts.ts` does the matching:

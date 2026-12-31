@@ -189,7 +189,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-export const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, ...APP_TOOLS, "get_rules"];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, ...APP_TOOLS, "get_rules"];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
