@@ -1,6 +1,7 @@
 // The chat's workout lookup (list_workouts): watch workouts with what they were
 // logged as, and logged workouts without one, filtered and sorted in one go
-// (Dec 30, 2026; it was 31 days a call, with no filters or zones).
+// (Dec 30, 2026; it was 31 days a call, with no filters or zones). `health`
+// holds the estimates too, so a workout without the watch has its numbers.
 import type { HealthWorkout } from "./health/queries";
 import { HIP_GROUP, groupOf, musclesOf, workoutTypeOf, type FitbitWorkout, type MuscleName, type WorkoutSession, type WorkoutType } from "./workouts";
 
@@ -41,7 +42,7 @@ export function findWorkouts(
       session: workout.sessionId ? (sessionById.get(workout.sessionId) ?? null) : null,
       health: healthById.get(workout.id) ?? null
     })),
-    ...sessions.filter((session) => session.matchStatus !== "linked").map((session) => ({ day: session.date, workout: null, session, health: null }))
+    ...sessions.filter((session) => session.matchStatus !== "linked").map((session) => ({ day: session.date, workout: null, session, health: healthById.get(`estimated:${session.id}`) ?? null }))
   ];
   const matching = all.filter((row) => {
     if (filter.unlabeledOnly && (!row.workout || row.workout.sessionId || row.workout.ignored)) return false;
@@ -51,7 +52,7 @@ export function findWorkouts(
     if (filter.muscle && !(row.session && trained(row.session, filter.muscle))) return false;
     return true;
   });
-  const minutes = (row: FoundWorkout) => row.workout?.activeMinutes ?? row.session?.durationMin ?? 0;
+  const minutes = (row: FoundWorkout) => row.workout?.activeMinutes ?? row.session?.durationMin ?? row.health?.activeMinutes ?? 0;
   const newest = (a: FoundWorkout, b: FoundWorkout) =>
     b.day.localeCompare(a.day) || (b.workout?.startedAt ?? "").localeCompare(a.workout?.startedAt ?? "");
   const by: Record<(typeof WORKOUT_SORTS)[number], (a: FoundWorkout, b: FoundWorkout) => number> = {

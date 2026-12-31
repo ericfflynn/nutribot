@@ -2,7 +2,7 @@
 // unit-tested and gives the same answer for the same data. Each area's status
 // rule is in docs/body-state.md; change both together.
 import { addDays, weekdayOf } from "../dates";
-import { gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "../goals";
+import { dayGoalsOf, gramsFromPercentGoals } from "../goals";
 import { baselineDays, illnessSignal } from "../health/illness";
 import type { HealthDay, HealthWorkout } from "../health/queries";
 import { SLEEP_NEED_MINUTES, dayStrain, recoveryScore, sleepScoresFor, strainWorkoutsByDay, type SleepScore } from "../health/scores";
@@ -619,16 +619,12 @@ function trainingArea(c: Context, illness: IllnessArea, readiness: Readiness): T
 }
 
 function fuelArea(c: Context): FuelArea {
-  const { meals, goals, health, healthWorkouts, water } = c.sources;
+  const { meals, goals, health, water } = c.sources;
   const dayOf = (date: string): FuelDay => {
     const entries = meals.filter((meal) => meal.entry_date === date);
     if (!entries.length) return null;
     const totals = summarizeEntries(entries);
-    const kcal = workoutCalories(
-      healthWorkouts.filter((workout) => workout.day === date),
-      restingKcalPerMinute(health, date)
-    );
-    const target = withWorkoutCalories(goals, kcal);
+    const { goals: target } = dayGoalsOf(goals, c.workoutsByDay.get(date) ?? [], health, date);
     const caffeine = caffeineDay(entries, goals);
     return {
       calories: Math.round(totals.calories),
@@ -869,7 +865,8 @@ export function buildBodyState(
   date: string,
   options: { trigger?: BodyState["meta"]["trigger"]; builtAt?: string } = {}
 ): BodyState {
-  // For strain: workouts without the watch count with their estimated zones.
+  // For strain and the calorie target: workouts without the watch count with
+  // their estimated zones and calories.
   const workoutsByDay = strainWorkoutsByDay(sources.healthWorkouts, sources.zoneEstimates ?? []);
   const c: Context = {
     date,

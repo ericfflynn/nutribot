@@ -94,7 +94,8 @@ export function gramsFromPercentGoals(goals: Goals) {
 // Workouts raise the day's calorie target by what they burned beyond resting:
 // the watch's workout calories are total burn, so the minutes' resting burn
 // comes off. The macro split stays the same, so gram targets grow with it.
-// Ignored workouts (accidental recordings) don't count.
+// Ignored workouts (accidental recordings) don't count. Workouts without the
+// watch come with estimated calories (lib/health/zone-estimate.ts).
 const FALLBACK_RESTING_KCAL_PER_MIN = 1.25;
 const RESTING_BASELINE_DAYS = 30;
 
@@ -125,4 +126,17 @@ export function workoutCalories(
 
 export function withWorkoutCalories(goals: Goals, extra: number): Goals {
   return { ...goals, calories: goals.calories + extra };
+}
+
+// A day's goals raised by its workouts: the one place Today, Trends, the body
+// state and the chat get a day's target. `workouts` are that day's, estimated
+// ones included (strainWorkoutsByDay); `days` reach back for the resting burn.
+export function dayGoalsOf(
+  goals: Goals,
+  workouts: Parameters<typeof workoutCalories>[0],
+  days: Parameters<typeof restingKcalPerMinute>[0],
+  date: string
+) {
+  const fromWorkouts = workoutCalories(workouts, restingKcalPerMinute(days, date));
+  return { goals: withWorkoutCalories(goals, fromWorkouts), fromWorkouts };
 }

@@ -24,7 +24,7 @@ import { answeredCheckins } from "@/lib/chat";
 import { CHECKIN_DISMISSED_COOKIE, type CheckinKind } from "@/lib/checkin";
 import { morningBrief, type Reply } from "@/lib/body-state/brief";
 import { getDailyCall } from "@/lib/body-state/call";
-import { gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "@/lib/goals";
+import { dayGoalsOf, gramsFromPercentGoals } from "@/lib/goals";
 import { listJournalEntries, recordedRatings, type JournalEntry } from "@/lib/journal";
 import { listAilments, severityLabel } from "@/lib/ailments";
 import { tagLabel } from "@/lib/journal-tags";
@@ -461,8 +461,8 @@ export default async function Home({ searchParams }: PageProps) {
   const ignoredIds = new Set(weekFitbit.filter((workout) => workout.ignored).map((workout) => workout.id));
   const weekWorkouts = [...rangeWorkouts, ...zoneEstimates].filter((workout) => workout.day >= zoneWeek.startDate && workout.day <= date && !ignoredIds.has(workout.id));
   const zoneDaysDone = isToday ? zoneWeek.elapsedDays - 1 : zoneWeek.elapsedDays;
-  // Strain counts workouts done without the watch, with estimated zones; what
-  // they burned isn't estimated, so the calorie target leaves them out.
+  // Strain and the calorie target count workouts done without the watch, with
+  // estimated zones and calories.
   const workoutsByDay = strainWorkoutsByDay(rangeWorkouts, zoneEstimates);
   const strainWorkouts = workoutsByDay.get(date) ?? [];
   const workouts = strainWorkouts.filter((workout) => !workout.estimate);
@@ -598,8 +598,7 @@ export default async function Home({ searchParams }: PageProps) {
   const dayEntries = entries.filter((entry) => entry.entry_date === date);
   const eaten = summarizeEntries(dayEntries);
   // The target grows by what the day's workouts burned beyond resting.
-  const workoutKcal = workoutCalories(workouts, restingKcalPerMinute(healthDays, date));
-  const dayGoals = withWorkoutCalories(goals, workoutKcal);
+  const { goals: dayGoals, fromWorkouts: workoutKcal } = dayGoalsOf(goals, strainWorkouts, healthDays, date);
   const gramGoals = gramsFromPercentGoals(dayGoals);
   const caloriesLeft = Math.round(dayGoals.calories - eaten.calories);
   const callout = nutritionCallout(dayEntries, caloriesLeft, Math.round(gramGoals.protein_g - eaten.protein_g), isToday);

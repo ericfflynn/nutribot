@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-30
 
+### Workouts without the watch count everywhere a watch workout does
+- **Decided:** a no-watch workout also raises the day's calorie target and macro grams, with calories estimated from similar watch workouts like its zones and strain ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)). The chat's workout lookup and counts include it.
+- **Why:** the owner's calorie target didn't move after a no-watch lift, though its strain and zones counted.
+- **Instead of:** estimating zones and strain only.
+
 ### A recording that fits a no-watch workout: ask, then the watch wins
 - **Decided:** the app asks "Same workout?" before linking them, and counts only the recording until it's answered. When they match, the watch is the source, over the estimate and the owner's own numbers. A workout waiting for the watch counts nothing and shows no estimate; most workouts have the watch, and the owner says when one didn't ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)).
 - **Why:** the estimate and the recording would both count.

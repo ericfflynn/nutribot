@@ -205,7 +205,7 @@ Status: **watch** when push, pull or legs (the main day types; arms and shoulder
 
 | Signal | Meaning |
 | --- | --- |
-| `yesterday` | Calories, protein (g) and water (oz), each with its target (`get_goals` math, workouts included), or null when nothing was logged. Since October 31, 2026 also caffeine (`caffeineMg`, `caffeineLast` "HH:MM", `caffeineLate` past the cutoff) and `addedSugarG` (`lib/nutrients.ts`); null when the day's meals predate them, missing on older stored states. |
+| `yesterday` | Calories, protein (g) and water (oz), each with its target (`get_goals` math, workouts included; since December 30, 2026 also those without the watch, with estimated calories), or null when nothing was logged. Since October 31, 2026 also caffeine (`caffeineMg`, `caffeineLast` "HH:MM", `caffeineLate` past the cutoff) and `addedSugarG` (`lib/nutrients.ts`); null when the day's meals predate them, missing on older stored states. |
 | `today` | The same so far, for the evening check-in. |
 | `proteinStreak` | Days in a row under 80% of the protein target, with logged meals. |
 

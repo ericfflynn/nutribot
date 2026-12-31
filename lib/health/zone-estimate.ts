@@ -1,8 +1,9 @@
-// Zone minutes for workouts done without the watch (Dec 13, 2026, feedback
-// 1e7a6946): so the week's zone numbers don't lag when the watch stays home.
+// Zone minutes and calories for workouts done without the watch (Dec 13, 2026,
+// feedback 1e7a6946; calories Dec 30, 2026): so the week's zones, the day's
+// strain and its calorie target don't lag when the watch stays home.
 // Estimated from the owner's own watch workouts, never from a formula: the
-// same type at a similar effort gives minutes per zone per minute of
-// workout, times this workout's length (theirs, or their usual for that kind).
+// same type at a similar effort gives minutes per zone, and calories, per
+// minute of workout, times this workout's length (theirs, or their usual for that kind).
 // Estimates are worked out when read, so they follow the history, and are
 // counted in the week's zones marked as estimated.
 import type { Pool } from "pg";
@@ -17,8 +18,9 @@ const HISTORY_DAYS = 180;
 // Fewer matches than this and the estimate widens: any effort, then any type.
 const MIN_MATCHES = 3;
 
-export type WatchedWorkout = { workoutType: WorkoutType; rpe: number | null; minutes: number; zones: ZoneMinutes };
-export type ZoneEstimate = { minutes: ZoneMinutes; duration: number; basis: string };
+export type WatchedWorkout = { workoutType: WorkoutType; rpe: number | null; minutes: number; zones: ZoneMinutes; calories?: number | null };
+// `calories` is total burn, resting included, like the watch's.
+export type ZoneEstimate = { minutes: ZoneMinutes; duration: number; basis: string; calories?: number | null };
 
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -43,15 +45,18 @@ export function estimateZones(
   const minutes = Object.fromEntries(
     ZONES.map((zone) => [zone.key, Math.round((tier.items.reduce((sum, item) => sum + item.zones[zone.key], 0) / total) * duration)])
   ) as ZoneMinutes;
+  const burned = tier.items.filter((item) => item.calories != null);
+  const burnedMinutes = burned.reduce((sum, item) => sum + item.minutes, 0);
+  const calories = burnedMinutes ? Math.round((burned.reduce((sum, item) => sum + item.calories!, 0) / burnedMinutes) * duration) : null;
   const length = workout.durationMin ? `${duration} min as logged` : `${duration} min, your usual for them`;
-  return { minutes, duration, basis: `From your ${tier.items.length} ${tier.label} with the watch; ${length}.` };
+  return { minutes, duration, calories, basis: `From your ${tier.items.length} ${tier.label} with the watch; ${length}.` };
 }
 
 // The owner's logged watch workouts with zone minutes, the 180 days to `to`.
 async function watchedHistory(db: Pick<Pool, "query">, userName: string, to: string): Promise<WatchedWorkout[]> {
-  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; light: number; moderate: number; vigorous: number; peak: number }>(
+  const { rows: history } = await db.query<{ workoutType: WorkoutType; rpe: number | null; minutes: number; calories: number | null; light: number; moderate: number; vigorous: number; peak: number }>(
     `
-    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes,
+    select s.workout_type as "workoutType", s.rpe::float8 as rpe, w.active_minutes::int as minutes, w.calories::float8 as calories,
       coalesce(w.hr_light_minutes, 0)::int as light, coalesce(w.hr_moderate_minutes, 0)::int as moderate,
       coalesce(w.hr_vigorous_minutes, 0)::int as vigorous, coalesce(w.hr_peak_minutes, 0)::int as peak
     from public.workout_sessions s
@@ -65,6 +70,7 @@ async function watchedHistory(db: Pick<Pool, "query">, userName: string, to: str
     workoutType: row.workoutType,
     rpe: row.rpe,
     minutes: row.minutes,
+    calories: row.calories,
     zones: { light: row.light, moderate: row.moderate, vigorous: row.vigorous, peak: row.peak }
   }));
 }
@@ -78,8 +84,8 @@ export async function estimateWorkoutZones(
   return estimateZones(workout, await watchedHistory(db, userName, workout.date));
 }
 
-// An estimate shaped like a watch workout, so it scores strain and adds into
-// the week's zones like one.
+// An estimate shaped like a watch workout, so it scores strain, adds into
+// the week's zones and raises the calorie target like one.
 export function estimatedWorkout(session: { id: string; day: string; name: string; rpe: number | null }, estimate: ZoneEstimate): HealthWorkout {
   return {
     id: `estimated:${session.id}`,
@@ -87,7 +93,7 @@ export function estimatedWorkout(session: { id: string; day: string; name: strin
     startedAt: `${session.day}T00:00`,
     name: session.name,
     activeMinutes: estimate.duration,
-    calories: null,
+    calories: estimate.calories ?? null,
     avgHr: null,
     distanceMiles: null,
     steps: null,

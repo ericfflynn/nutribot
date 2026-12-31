@@ -22,14 +22,14 @@ import { HEALTH_DATA_TYPES } from "./health/google";
 import { runHealthSync } from "./health/sync";
 import { normalizeGeneratedMacroEstimate, type ParsedMacros } from "./macros";
 import { caffeineDay, sugarDay } from "./nutrients";
-import { MAX_ZONE_GOAL, gramsFromPercentGoals, restingKcalPerMinute, withWorkoutCalories, workoutCalories } from "./goals";
+import { MAX_ZONE_GOAL, dayGoalsOf, gramsFromPercentGoals } from "./goals";
 import { listHealthDays, listHealthWorkouts, type HealthWorkout } from "./health/queries";
 import { describeLookups, type Lookup } from "./lookups";
 import { WORKOUT_SORTS, findWorkouts } from "./workout-search";
 import { workoutStrain } from "./health/scores";
 import { cleanTuned, tunedFrom, tunedValues, withTuned, type TunedEstimate } from "./health/tuned";
 import type { ZoneMinutes } from "./health/zone-core";
-import { estimateWorkoutZones, estimatedWorkout } from "./health/zone-estimate";
+import { estimateWorkoutZones, estimatedWorkout, listZoneEstimates } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
@@ -340,7 +340,7 @@ function logRules(): Record<RuleArea, string> {
 - rpe converts intensity words: easy or light 3, moderate or solid 5-6, hard 8, brutal or all-out 9-10. Use a number they give as is. With no sense of intensity, rpe is null and you ask how hard it was. Besides what they trained (above), that is the only question to ask about a workout; never ask for exercises, sets or duration.
 - The watch records most workouts, and the app matches each draft to the right one. Help it with time_hint when they say when: morning 05:00-12:00, afternoon 12:00-17:00, evening or after work 17:00-22:00, or a specific time ±1 hour. Leave time_hint null for "just now" or no time.
 - Assume they wore the watch unless they say they didn't: untracked is true only then. A recording that isn't in yet is still a watch workout, with no estimate. Only then is duration_min filled, and only if they state it.
-- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones, with the workout's strain (0-21), for an untracked workout. Always give both in a sentence, as estimates; the card shows them too. If they didn't say how long it was, say which length you assumed. They can change the strain and each zone's minutes on the card before saving, by how it felt, or tell you (tuned); their numbers count instead of the estimate and stay through later edits. When the result has their_numbers, give those, not the estimate. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
+- Zone minutes without the watch: the app estimates them for untracked workouts on its own, from their own watch workouts of the same type at a similar RPE, times the stated length (or their usual one). They count in the week's zone totals and goals and in the day's strain, marked as estimated. Calories burned are estimated the same way and raise that day's calorie target, as a watch workout's do. So "can you estimate my heart rate for it?" is a yes: draft_workout returns estimated_zones, with the workout's strain (0-21), for an untracked workout. Always give both in a sentence, as estimates; the card shows them too. If they didn't say how long it was, say which length you assumed. They can change the strain and each zone's minutes on the card before saving, by how it felt, or tell you (tuned); their numbers count instead of the estimate and stay through later edits. When the result has their_numbers, give those, not the estimate. It estimates zone minutes, not a heart rate in bpm. Never say an untracked workout can't count toward zones.
 - To correct a workout that's already saved (its length, RPE, muscles, day, or whether the watch was worn), including one saved a moment ago in this chat, call draft_workout with edits set to its id (saved_as_workout in saved_drafts, or the session id from list_workouts) and the whole corrected workout: keep everything they didn't change. It replaces the saved one when they tap Update. Never draft it again as a new workout: it would count twice.
 - For past days, or when they describe a workout by its time or type, call list_workouts and pass fitbit_workout_id when their description clearly points to one workout.
 - list_workouts searches the whole history in one call, with each workout's length, distance, zones and what it was logged as. Use it when they ask about past or recent training: "my longest walk" is workout_type walk sorted by longest, "hardest leg days" is muscle Legs sorted by hardest. Don't split a range into several calls.
@@ -753,7 +753,7 @@ export async function runBrain(message: string, context: BrainContext): Promise<
         date,
         ...(edits ? { corrects: `saved workout ${edits.id} (${edits.date} ${edits.name})` } : {}),
         ...(args.untracked
-          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones and the day's strain once saved.`, workout_strain: workoutStrain(estimated!) } : "not enough similar watch workouts to estimate from",
+          ? { estimated_zones: estimate ? { ...estimate.minutes, how: `${estimate.basis} Counts in the week's zones, the day's strain and its calorie target once saved.`, workout_strain: workoutStrain(estimated!), calories_burned: estimate.calories } : "not enough similar watch workouts to estimate from",
               ...(tuned && counted
                 ? { their_numbers: { zones: tuned.zones ?? estimate!.minutes, workout_strain: workoutStrain(counted), how: "They set these; they count instead of the estimate." } }
                 : {}) }
@@ -843,12 +843,13 @@ export async function runBrain(message: string, context: BrainContext): Promise<
       const start = args.start_date ?? "2020-01-01";
       const end = args.end_date ?? today;
       if (start > end) return errorText("start_date is after end_date.");
-      const [workouts, sessions, health] = await Promise.all([
+      const [workouts, sessions, health, estimates] = await Promise.all([
         listFitbitWorkouts(db, userName, start, end),
         listWorkoutSessions(db, userName, start, end),
-        listHealthWorkouts(userName, start, end)
+        listHealthWorkouts(userName, start, end),
+        listZoneEstimates(db, userName, start, end)
       ]);
-      const { rows, total } = findWorkouts(workouts, sessions, health, {
+      const { rows, total } = findWorkouts(workouts, sessions, [...health, ...estimates], {
         unlabeledOnly: args.unlabeled_only,
         workoutType: args.workout_type,
         muscle: args.muscle,
@@ -864,8 +865,9 @@ export async function runBrain(message: string, context: BrainContext): Promise<
           return `${row.day} ${describeWorkout(row.workout)}${miles}${zones}${status}`;
         }
         const s = row.session!;
-        const minutes = s.durationMin != null ? `, ${s.durationMin} min` : "";
-        return `${row.day} ${describeSession(s)}${minutes} (${s.matchStatus === "untracked" ? "no watch" : "not linked to a watch workout yet"})`;
+        const length = s.durationMin ?? row.health?.activeMinutes;
+        const minutes = length != null ? `, ${length} min${s.durationMin == null ? " (estimated)" : ""}` : "";
+        return `${row.day} ${describeSession(s)}${minutes}${zones && `${zones} (${row.health!.tuned ? "their numbers" : "estimated"})`} (${s.matchStatus === "untracked" ? "no watch" : "not linked to a watch workout yet"})`;
       });
       return text(`${lines.join("\n")}${total > rows.length ? `\n(${rows.length} of ${total}; narrow it or raise limit for more.)` : ""}`);
     },
@@ -902,20 +904,20 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
   const getGoals = tool(
     "get_goals",
-    "Daily targets (calories, macros in grams and percent, water, the caffeine limit and cutoff, the added sugar limit) and one day's saved totals against them. The calorie target is the base goal plus what that day's watch workouts burned beyond resting; macro grams scale with it. Open drafts aren't counted.",
+    "Daily targets (calories, macros in grams and percent, water, the caffeine limit and cutoff, the added sugar limit) and one day's saved totals against them. The calorie target is the base goal plus what that day's workouts burned beyond resting (estimated for one without the watch); macro grams scale with it. Open drafts aren't counted.",
     { date: localDate.optional() },
     async (args) => {
       const day = checkDate(args.date);
       if ("error" in day) return errorText(day.error!);
-      const [baseGoals, entries, waterOz, healthDays, workouts] = await Promise.all([
+      const [baseGoals, entries, waterOz, healthDays, workouts, estimates] = await Promise.all([
         getUserGoals(userName, db),
         searchMacroEntries(db, userName, { startDate: day.date!, endDate: day.date!, words: [], limit: 100 }),
         getWaterOunces(userName, day.date!, db),
         listHealthDays(userName, addDays(day.date!, -31), day.date!),
-        listHealthWorkouts(userName, day.date!, day.date!)
+        listHealthWorkouts(userName, day.date!, day.date!),
+        listZoneEstimates(db, userName, day.date!, day.date!)
       ]);
-      const workoutKcal = workoutCalories(workouts, restingKcalPerMinute(healthDays, day.date!));
-      const goals = withWorkoutCalories(baseGoals, workoutKcal);
+      const { goals, fromWorkouts: workoutKcal } = dayGoalsOf(baseGoals, [...workouts, ...estimates], healthDays, day.date!);
       const grams = gramsFromPercentGoals(goals);
       const eaten = summarizeEntries(entries);
       const caffeine = caffeineDay(entries, baseGoals);

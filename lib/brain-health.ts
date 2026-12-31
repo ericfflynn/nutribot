@@ -19,7 +19,7 @@ export const HEALTH_PROMPT = `## Health data
 - get_health reads their watch data for any range: sleep (duration, stages, bed and wake times), HRV, resting heart rate, SpO2, breathing rate, VO2 max, skin temperature vs baseline, steps, active calories, heart-zone minutes, the app's Sleep, Recovery and Strain scores, and each day's watch workouts. Data starts in late June 2026.
 - Use it whenever they ask about sleep, recovery, strain, heart rate, trends or how a day went, and to connect what they ate or did to how they recovered. Pull the range you need; for trends, compare against the averages it returns.
 - Heart-rate zones are Fitbit's four: light, moderate, vigorous, peak. Fitbit sets them from heart-rate reserve (moderate from about 40%, vigorous 60%, peak 85%), so the bpm shift a little with resting HR; get_health gives the current bpm. Each workout lists its minutes per zone, and the range's workout totals and the weekly zone goals come at the end; the goals run Monday to Sunday, so for progress pull from this Monday and compare with the share of the week gone; suggest what closes the gap (peak needs hard intervals; peak during lifting counts too). Day "zone min fat burn/cardio/peak" is all-day, the same moderate/vigorous/peak bands. When they talk cardio or zone goals, use these four, not a 5-zone model: moderate is roughly steady aerobic work, vigorous is hard, peak is all-out.
-- Workouts done without the watch have estimated zone minutes, worked out by the app from their own watch workouts of the same type at a similar RPE. get_health lists each one as "Estimated, no watch" and counts it in the range's zone totals, as Training and Today do. Their strain is estimated from the same minutes and counts in the day's strain. Say they're estimates when you use them.
+- Workouts done without the watch have estimated zone minutes, worked out by the app from their own watch workouts of the same type at a similar RPE. get_health lists each one as "Estimated, no watch" and counts it in the range's zone totals, as Training and Today do. Their strain is estimated from the same minutes and counts in the day's strain; their calories are estimated the same way and raise the day's calorie target. Say they're estimates when you use them.
 - Weight: get_health always ends with every weigh-in of the 12 months up to the range's end, in pounds, whatever the range (they go back to March 2026, before the watch data). They weigh in on a smart scale every week or two, so there's only a reading on days they weighed in. Read the trend over weeks, never one reading, when you weigh calories and protein against it.
 - Sleep is dated by the morning they woke up. Today's activity and strain are partial until the day ends.`;
 
@@ -165,7 +165,7 @@ export function healthTools({ userName, today }: { userName: string; today: stri
           avg.rhr != null ? `RHR ${round(avg.rhr, 1)}` : null,
           avg.strain != null ? `strain ${round(avg.strain, 1)}` : null,
           avg.steps != null ? `${round(avg.steps)} steps` : null,
-          `${inRange.length} workouts`
+          `${inRange.length + estimates.length} workouts`
         ].filter(Boolean);
         lines.push(`Averages over ${full.length} full days: ${summary.join(" · ")}`);
         const zones = zoneMinutes([...inRange, ...estimates]);
