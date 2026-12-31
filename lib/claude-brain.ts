@@ -72,7 +72,12 @@ export async function runClaude({
       persistSession: false,
       maxTurns,
       cwd: tmpdir(),
-      env: { ...env, CLAUDE_CONFIG_DIR: configDir } as Record<string, string>,
+      // NO_PREFIX: Claude sees our tools under their own names ("get_rules"), as
+      // the prompts and history write them. With the default names
+      // ("mcp__nutribot__get_rules") it sometimes called the short one, got "No
+      // such tool available" and had to call again. Approvals below still go by
+      // the long name.
+      env: { ...env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_AGENT_SDK_MCP_NO_PREFIX: "1" } as Record<string, string>,
       mcpServers: server ? { [server.name]: server.config } : {},
       allowedTools: server ? server.tools.map((tool) => `mcp__${server.name}__${tool}`) : [],
       // Anything not pre-approved above is denied rather than prompted for.
