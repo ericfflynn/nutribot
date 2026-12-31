@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-30
 
+### The chat inspects the app instead of being told what it can do
+- **Decided:** a map of screens, controls and actions is read from the code on every build, and the chat can read the source; it must look before it says no or drafts a feature request ([brain.md](brain.md#looking-before-saying-no)).
+- **Why:** the chat said it couldn't estimate zones for a workout without the watch while the app was doing it.
+- **Instead of:** a list of features in the prompt (kept by hand, goes stale), or descriptions written by a model (can be wrong).
+
 ### Workouts without the watch count in strain, with numbers the owner can set
 - **Decided:** a workout without the watch counts in the day's strain as well as the zones, estimated from similar watch workouts. Strain and each zone's minutes can be edited on the chat's workout card; the owner's numbers replace the estimate everywhere and stay through later edits ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)).
 - **Why:** a lift with the watch at home left the day's strain near 0, and the owner wants to tune it by how it felt.

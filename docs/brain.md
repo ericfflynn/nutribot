@@ -72,6 +72,8 @@ Claude remembers nothing between requests. Each turn it sees only what the route
 | `draft_zone_goals` | Proposes new weekly heart-rate zone goals (moderate, vigorous, peak minutes, Monday to Sunday) as a card showing old and new, saved on Save (`user_macro_goals`). The same as Edit goals on Training's zone card. |
 | `get_app_status` | What the app did on a day (Dec 13, 2026, `lib/brain-app.ts`): the morning call (Claude or rules, when, recap), each check-in time and whether it was sent, waited, skipped or dropped (with `reminder_sends.outcome`), the wind-down and other reminders, messages Claude started, the owner's message times, recent syncs. For "why didn't I get…" questions. |
 | `get_app_docs` | Reads these design docs (`docs/*.md`, shipped with `/api/brain`): a search returns matching sections, best first; no search lists docs and headings. The prompt's "The app, and you in it" is a short map; this is the detail. |
+| `get_app_map` | What the app and the chat can do (`lib/app-map.ts`): every screen with its controls and the actions they call, the server jobs, and the chat's own tools. Read from the code before every build by `scripts/app-map.ts` (`npm run app:map` prints it), so nothing is kept by hand. Development reads the code as it stands. |
+| `get_app_code` | Searches and reads the app's source, read-only, for what has no button: a calculation, a gesture. Only `.ts` and `.tsx` files under `app/` and `lib/`; env files, backups and everything else are out of reach. |
 | `draft_ignore_workout` | Ignores a watch workout (an accidental recording) or restores an ignored one, as a card saved on Save (`workout_ignores`). The same as Ignore and Restore on the Training tab. |
 
 | `get_body_state` | Read-only: the body state for a day ([body-state.md](body-state.md)): physical, mental and lifestyle domains, their areas' statuses and headlines, the signals under them, explanations, and Training's suggestion with illness applied. The prompt has Claude use it first for "how am I doing" and training questions. |
@@ -83,6 +85,15 @@ Claude remembers nothing between requests. Each turn it sees only what the route
 | `draft_feedback`, `list_feedback` | Queues a bug, change or idea about the app itself (one draft per item, saved to `app_feedback` on Save) for the next dev pass, or changes a saved one (`feedback_id`): rewording, or marking it done or dropped. Items are never deleted. `list_feedback` lists the queue with ids. `lib/feedback.ts`. |
 
 Tools only build drafts or read; nothing the chat does is saved until the owner taps a card.
+
+### Looking before saying no
+
+Two checks in code, not only in the prompt, wait for `get_app_map` or `get_app_code` in this turn or in a recent reply:
+
+- `draft_feedback` refuses a new idea or change (bugs go straight through).
+- A reply that says the app or the chat can't do something is sent back once, to be checked and written again (`saysNo` and `CHECK_FIRST` in `lib/app-map.ts`, `recheck` in `lib/claude-brain.ts`). The first version isn't shown.
+
+Write a short comment above a component whose behavior has no visible control (pull to refresh): the map carries it.
 
 ## Drafts
 

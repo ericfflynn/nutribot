@@ -42,3 +42,6 @@ backups/
 
 # Real chat messages for prompt evals: private, never committed.
 evals/private/
+
+# Worked out from the code before every build (scripts/app-map.ts)
+generated/

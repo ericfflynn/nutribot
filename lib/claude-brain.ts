@@ -32,7 +32,8 @@ export async function runClaude({
   prompt,
   server,
   effort = "low",
-  maxTurns = 8
+  maxTurns = 8,
+  recheck
 }: {
   system: string;
   prompt: string;
@@ -40,6 +41,9 @@ export async function runClaude({
   server?: { name: string; config: McpSdkServerConfigWithInstance; tools: string[] };
   effort?: "low" | "medium" | "high";
   maxTurns?: number;
+  // Reads the finished reply; a string sends it back, once, to be written
+  // again with that note, and the first version is dropped.
+  recheck?: (reply: string) => string | null;
 }): Promise<ClaudeRun> {
   if (!process.env.CLAUDE_CODE_OAUTH_TOKEN) {
     throw new BrainError("CLAUDE_CODE_OAUTH_TOKEN is not set.");
@@ -50,6 +54,12 @@ export async function runClaude({
   const { ANTHROPIC_API_KEY: _apiKey, ...env } = process.env;
   const model = process.env.CLAUDE_MODEL || DEFAULT_MODEL;
   const started = Date.now();
+
+  const said = new Map<string, string[]>(); // text per assistant message
+  // The turns written before a recheck: not part of the reply.
+  const dropped = new Set<string>();
+  let rechecked = false;
+  let firstVersion: string | null = null;
 
   const run = query({
     prompt,
@@ -66,7 +76,31 @@ export async function runClaude({
       mcpServers: server ? { [server.name]: server.config } : {},
       allowedTools: server ? server.tools.map((tool) => `mcp__${server.name}__${tool}`) : [],
       // Anything not pre-approved above is denied rather than prompted for.
-      permissionMode: "dontAsk"
+      permissionMode: "dontAsk",
+      hooks: recheck
+        ? {
+            Stop: [
+              {
+                hooks: [
+                  async (input) => {
+                    if (rechecked || input.hook_event_name !== "Stop") return {};
+                    // The hook can run before the loop below has read the last turn.
+                    const reply = [...[...said.values()].map((turn) => turn.join("\n\n")), input.last_assistant_message ?? ""].join("\n\n");
+                    const note = recheck(reply);
+                    if (!note) return {};
+                    rechecked = true;
+                    const last = input.last_assistant_message?.trim() ?? "";
+                    // Already read: nothing left to catch, and a second
+                    // version may rightly say the same.
+                    firstVersion = [...said.values()].some((turn) => turn.join("\n\n").trim() === last) ? null : last;
+                    for (const id of said.keys()) dropped.add(id);
+                    return { decision: "block", reason: note };
+                  }
+                ]
+              }
+            ]
+          }
+        : undefined
     }
   });
 
@@ -74,7 +108,6 @@ export async function runClaude({
   // calls a tool, then adds a closing line ("Rest up tonight."), so keep the
   // text from every turn or the reply loses everything said before the tool.
   // A turn that restates an earlier one replaces it (joinTurnTexts).
-  const said = new Map<string, string[]>(); // text per assistant message
   const calls = new Map<string, Omit<Lookup, "result">>(); // lookups awaiting their result, by tool_use id
   const lookups: Lookup[] = [];
   for await (const message of run) {
@@ -100,6 +133,11 @@ export async function runClaude({
           calls.set(block.id, { tool: toolName(block.name), input: (block.input ?? {}) as Record<string, unknown> });
         }
       }
+      // The last turn before a recheck may only arrive here after it.
+      if (firstVersion && turn.join("\n\n").trim() === firstVersion && !dropped.has(message.message.id)) {
+        dropped.add(message.message.id);
+        firstVersion = null;
+      }
       said.set(message.message.id, turn);
       continue;
     }
@@ -107,7 +145,7 @@ export async function runClaude({
     if (message.subtype !== "success") {
       throw new BrainError(`Claude run failed: ${message.subtype}`);
     }
-    const joined = joinTurnTexts([...said.values()].map((turn) => turn.join("\n\n")));
+    const joined = joinTurnTexts([...said].filter(([id]) => !dropped.has(id)).map(([, turn]) => turn.join("\n\n")));
     const text = joined || message.result;
     return { text, model, durationMs: Date.now() - started, turns: message.num_turns, lookups };
   }

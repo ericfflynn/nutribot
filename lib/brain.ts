@@ -33,6 +33,7 @@ import { estimateWorkoutZones, estimatedWorkout } from "./health/zone-estimate";
 import { APP_PROMPT, APP_TOOLS, appTools } from "./brain-app";
 import { PROFILE_PROMPT, PROFILE_TOOLS, getProfile, profileTools, type ProfileDraft } from "./profile";
 import { describeProfile } from "./profile-core";
+import { CHECK_FIRST, INSPECT_TOOLS, inspectTools, inspectedInHistory, saysNo, type Inspected } from "./app-map";
 import { describeRecentConversations } from "./chat-summaries";
 import {
   getMacroEntry,
@@ -192,7 +193,7 @@ export type BrainContext = {
 };
 
 const SERVER = "nutribot";
-const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, ...APP_TOOLS, "get_rules"];
+const TOOLS = ["draft_meal", "draft_workout", "draft_ignore_workout", "list_workouts", "list_meals", "get_goals", "draft_zone_goals", ...CHECKIN_TOOLS, ...HEALTH_TOOLS, ...BODY_TOOLS, ...FEEDBACK_TOOLS, ...AILMENT_TOOLS, ...EXERCISE_TOOLS, ...PROFILE_TOOLS, ...APP_TOOLS, ...INSPECT_TOOLS, "get_rules"];
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Local date, YYYY-MM-DD.");
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -938,44 +939,55 @@ export async function runBrain(message: string, context: BrainContext): Promise<
 
   // Rules a recent reply already read count as read (they're in its lookups).
   const rulesLoaded = rulesInHistory(context.history);
+  // Has it looked at what the app can do (lib/app-map.ts)? Saying no, or
+  // asking for a feature, waits for that.
+  const inspected: Inspected = { done: inspectedInHistory(context.history) };
+  const abilities: { name: string; description: string }[] = [];
+  // Drafting tools wait for their area's rules (lib/brain-rules.ts).
+  const definitions = [
+    rulesTool(logRules(), rulesLoaded),
+    draftMeal,
+    draftWorkout,
+    draftIgnoreWorkout,
+    listWorkouts,
+    listMeals,
+    getGoals,
+    draftZoneGoals,
+    ...checkinTools({ db, userName, today, resolveDraftId, checkDate, putDraft: (draft) => drafts.set(draft.id, draft) }),
+    ...healthTools({ userName, today }),
+    ...bodyTools({ db, userName, today, dryRun: context.dryRun }),
+    ...feedbackTools({ db, userName, inspected, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
+    ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
+    ...profileTools({ db, userName, today, resolveDraftId, dryRun: context.dryRun, putDraft: (draft) => drafts.set(draft.id, draft) }),
+    ...appTools({ db, userName, today }),
+    ...ailmentTools({
+      db,
+      userName,
+      today,
+      resolveDraftId,
+      checkDate: (date) => {
+        const checked = checkDate(date);
+        return "error" in checked ? { error: checked.error! } : { date: checked.date };
+      },
+      putDraft: (draft) => drafts.set(draft.id, draft)
+    }),
+    ...inspectTools(inspected, () => abilities)
+  ].map((definition) => gated(definition, rulesLoaded));
+  // Its own tools, from the tools themselves.
+  abilities.push(...definitions.map((definition) => ({ name: definition.name, description: definition.description })));
   const run = await runClaude({
     system: systemPrompt(today, nowLocal, context.viewDate),
     effort: "medium",
+    // Room to inspect the app on top of a normal turn.
+    maxTurns: 16,
+    recheck: (reply) => (!inspected.done && saysNo(reply) ? CHECK_FIRST : null),
     prompt: promptFor(message, context.history, context.openDrafts, context.savedDrafts, aboutThem, context.deletedDrafts),
     server: {
       name: SERVER,
       config: createSdkMcpServer({
         name: SERVER,
         version: "1.0.0",
-        // Drafting tools wait for their area's rules (lib/brain-rules.ts).
-        tools: [
-          rulesTool(logRules(), rulesLoaded),
-          draftMeal,
-          draftWorkout,
-          draftIgnoreWorkout,
-          listWorkouts,
-          listMeals,
-          getGoals,
-          draftZoneGoals,
-          ...checkinTools({ db, userName, today, resolveDraftId, checkDate, putDraft: (draft) => drafts.set(draft.id, draft) }),
-          ...healthTools({ userName, today }),
-          ...bodyTools({ db, userName, today, dryRun: context.dryRun }),
-          ...feedbackTools({ db, userName, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
-          ...exerciseTools({ db, userName, checkDate, resolveDraftId, putDraft: (draft) => drafts.set(draft.id, draft) }),
-          ...profileTools({ db, userName, today, resolveDraftId, dryRun: context.dryRun, putDraft: (draft) => drafts.set(draft.id, draft) }),
-          ...appTools({ db, userName, today }),
-          ...ailmentTools({
-            db,
-            userName,
-            today,
-            resolveDraftId,
-            checkDate: (date) => {
-              const checked = checkDate(date);
-              return "error" in checked ? { error: checked.error! } : { date: checked.date };
-            },
-            putDraft: (draft) => drafts.set(draft.id, draft)
-          })
-        ].map((definition) => gated(definition, rulesLoaded))
+        tools: definitions
       }),
       tools: TOOLS
     }

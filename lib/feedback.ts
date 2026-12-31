@@ -111,10 +111,12 @@ function text(value: unknown) {
 export function feedbackTools(context: {
   db: Pool;
   userName: string;
+  // A new idea or change waits until the app was inspected: it may exist.
+  inspected: { done: boolean };
   resolveDraftId: (replaces: string | undefined) => DraftSlot;
   putDraft: (draft: FeedbackDraft) => void;
 }) {
-  const { db, userName, resolveDraftId, putDraft } = context;
+  const { db, userName, inspected, resolveDraftId, putDraft } = context;
 
   const draftFeedback = tool(
     "draft_feedback",
@@ -129,6 +131,9 @@ export function feedbackTools(context: {
       replaces: z.string().optional().describe("Id of an open draft this revises.")
     },
     async (args) => {
+      if (args.kind !== "bug" && !args.feedback_id && !inspected.done) {
+        return { ...text("Check the app doesn't already do this: call get_app_map (and get_app_code for something with no button), then call draft_feedback again if it's really new. If it exists, tell them where it is instead."), isError: true };
+      }
       const target = resolveDraftId(args.replaces);
       if ("error" in target) return { ...text(target.error), isError: true };
       if (args.feedback_id) {

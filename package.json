@@ -7,7 +7,9 @@
   },
   "scripts": {
     "dev": "next dev",
+    "prebuild": "tsx scripts/app-map.ts --write",
     "build": "next build",
+    "app:map": "tsx scripts/app-map.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "start": "next start",
     "health:sync": "node --env-file=.env.local --import tsx scripts/health-sync.ts",
