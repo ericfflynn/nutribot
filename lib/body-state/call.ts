@@ -13,7 +13,7 @@ import { getProfile } from "../profile";
 import { describeProfile } from "../profile-core";
 import { describeRecentConversations, summarizeConversations } from "../chat-summaries";
 import { describeLastDays } from "./last-days";
-import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, HIP_TARGET_POINTS, WEEKLY_TARGET_POINTS, loadOf, targetOf, muscleCapReasonsOn, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
+import { INTENSITIES, INTENSITY_RULES, TRACKED_MUSCLES, HIP_TARGET_POINTS, WEEKLY_TARGET_POINTS, loadOf, targetOf, muscleCapReasonsOn, sameWorkoutQuestions, weekStartOf, type Intensity, type TrackedMuscle } from "../workouts";
 import { callOf, morningBrief } from "./brief";
 import { buildBodyState } from "./build";
 import { limitsLine, musclesLine, severityLabel } from "../ailments-core";
@@ -446,7 +446,9 @@ export async function makeCall(
       describeRecentConversations(db, userName, date)
     ]);
     const lastWeek = week ? describeLastWeek(week) : "";
-    const unlabeled = unlabeledWorkouts(sources.fitbit, date);
+    // One waiting on "Same workout?" is logged already.
+    const asked = new Set([...sameWorkoutQuestions(sources.sessions, sources.fitbit).values()].map((workout) => workout.id));
+    const unlabeled = unlabeledWorkouts(sources.fitbit.filter((workout) => !asked.has(workout.id)), date);
     const unlogged = unloggedHabits(state);
     const lastEntries = [...journal].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 2);
     let made: DailyCall | null = null;

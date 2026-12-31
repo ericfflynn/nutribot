@@ -8,6 +8,7 @@ import {
   WORKOUT_TYPE_LABELS,
   groupOf,
   intensityOf,
+  sameWorkoutQuestions,
   workoutTypeOf,
   type FitbitWorkout,
   type Intensity,
@@ -33,8 +34,10 @@ const weekdayShort = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZo
 export function weekItems(sessions: readonly WorkoutSession[], fitbit: readonly FitbitWorkout[]): WeekItem[] {
   const fitbitIds = new Set(fitbit.map((workout) => workout.id));
   const items: WeekItem[] = [];
+  // Maybe the same workout as one they logged: listed once, by its name.
+  const asked = new Set([...sameWorkoutQuestions(sessions, fitbit).values()].map((workout) => workout.id));
   for (const workout of fitbit) {
-    if (workout.ignored) continue;
+    if (workout.ignored || asked.has(workout.id)) continue;
     const session = workout.sessionId ? (sessions.find((item) => item.id === workout.sessionId) ?? null) : null;
     if (!session && workout.type === "WALKING") continue;
     items.push({

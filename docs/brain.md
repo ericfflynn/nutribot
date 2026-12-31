@@ -144,6 +144,7 @@ Claude supplies the clues: type, date, an optional time window, and whether the 
 4. One candidate left is `matched`; several is `ambiguous` with a best guess. The card's **Change** picker lists the rest, plus "link it later".
 5. Nothing found today: the brain runs an exercise-only health sync once and tries again.
 6. Saved without a link, a session is `pending`. After every sync that includes exercise, `autoLinkPendingSessions` links pending sessions that have exactly one candidate. Ambiguous ones stay pending.
+7. A workout logged as no watch is never linked on its own; if a recording turns up that fits, Training asks ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)).
 
 Tested against the Fitbit history (June–October 2026): with the type filter, 43 of 45 lifting days have a single candidate, and sport, class and run days always do.
 

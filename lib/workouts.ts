@@ -999,6 +999,62 @@ export function chooseMatch(query: MatchQuery, workouts: FitbitWorkout[]): Match
   };
 }
 
+// A workout logged as done without the watch, as far as matching goes.
+export type NoWatchSession = {
+  id: string;
+  date: string;
+  workoutType: WorkoutType;
+  matchStatus: WorkoutSession["matchStatus"];
+  // "user" on an untracked session: the owner said no recording is this one.
+  linkedBy?: "auto" | "user" | null;
+  hintStart?: string | null;
+  hintEnd?: string | null;
+  loggedAt?: string;
+};
+
+// The watch did record it after all: each no-watch workout with the unlabeled
+// recording that fits it, by session id. Until the owner answers "Same
+// workout?" on Training, only the recording counts (Dec 30, 2026). It has to
+// fit the type, the time they gave, and have started before they logged it.
+export function sameWorkoutQuestions(sessions: readonly NoWatchSession[], workouts: readonly FitbitWorkout[]) {
+  const asked = new Map<string, FitbitWorkout>();
+  const taken = new Set<string>();
+  for (const session of sessions) {
+    if (session.matchStatus !== "untracked" || session.linkedBy === "user") continue;
+    const hint = session.hintStart && session.hintEnd ? { start: session.hintStart, end: session.hintEnd } : null;
+    const loggedAt = session.loggedAt ?? `${session.date}T23:59`;
+    const fits = workouts.filter((workout) => !taken.has(workout.id) && workout.startedAt <= loggedAt && (!hint || overlaps(workout, hint)));
+    const { match } = chooseMatch({ date: session.date, workoutType: session.workoutType, timeHint: hint, loggedAt }, fits);
+    if (!match) continue;
+    taken.add(match.id);
+    asked.set(session.id, match);
+  }
+  return asked;
+}
+
+// Their answer. Yes: the watch is the source, so the estimate's length and
+// their own numbers go. No: both count, and it isn't asked again.
+export async function answerSameWorkout(db: Pick<Pool, "query">, userName: string, sessionId: string, recordingId: string, same: boolean) {
+  const { rowCount } = same
+    ? await db.query(
+        `
+        update public.workout_sessions
+        set match_status = 'linked', health_record_key = $3, linked_by = 'user', duration_min = null, tuned_estimate = null
+        where id = $1 and user_name = $2 and match_status = 'untracked'
+          and not exists (
+            select 1 from public.workout_sessions
+            where user_name = $2 and health_record_key = $3
+          )
+        `,
+        [sessionId, userName, recordingId]
+      )
+    : await db.query(
+        `update public.workout_sessions set linked_by = 'user' where id = $1 and user_name = $2 and match_status = 'untracked'`,
+        [sessionId, userName]
+      );
+  return (rowCount ?? 0) > 0;
+}
+
 function addMinutes(localDateTime: string, minutes: number) {
   const date = new Date(`${localDateTime}:00Z`);
   date.setUTCMinutes(date.getUTCMinutes() + minutes);
@@ -1167,16 +1223,18 @@ export async function autoLinkPendingSessions(db: Pool, userName: string) {
 // walks, plus logged sessions with no watch workout. The Training tab's split
 // tiles and the body state both count this.
 export function splitKinds(
-  sessions: readonly Pick<WorkoutSession, "date" | "workoutType" | "muscleGroups" | "healthRecordKey" | "id" | "countsAs">[],
-  fitbit: readonly Pick<FitbitWorkout, "id" | "day" | "type" | "sessionId" | "ignored">[],
+  sessions: readonly WorkoutSession[],
+  fitbit: readonly FitbitWorkout[],
   from: string,
   to: string
 ): ActivityCategory[][] {
   const inRange = (date: string) => date >= from && date <= to;
   const fitbitIds = new Set(fitbit.map((workout) => workout.id));
   const kinds: ActivityCategory[][] = [];
+  // Maybe the same workout: one session, counted by what they logged.
+  const asked = new Set([...sameWorkoutQuestions(sessions, fitbit).values()].map((workout) => workout.id));
   for (const workout of fitbit) {
-    if (workout.ignored || !inRange(workout.day)) continue;
+    if (workout.ignored || asked.has(workout.id) || !inRange(workout.day)) continue;
     const session = workout.sessionId ? sessions.find((item) => item.id === workout.sessionId) : undefined;
     if (!session && workout.type === "WALKING") continue;
     kinds.push(kindsOf(session?.workoutType ?? workoutTypeOf(workout.type), session?.muscleGroups, session?.countsAs));
@@ -1202,6 +1260,11 @@ export type WorkoutSession = {
   notes: string | null;
   // Split tags (TAG_KINDS); null or missing counts by type and muscles.
   countsAs?: TagKind[] | null;
+  linkedBy?: "auto" | "user" | null;
+  // Local: the time window they gave, and when they logged it.
+  hintStart?: string | null;
+  hintEnd?: string | null;
+  loggedAt?: string;
 };
 
 export async function listWorkoutSessions(
@@ -1224,12 +1287,16 @@ export async function listWorkoutSessions(
       match_status as "matchStatus",
       health_record_key as "healthRecordKey",
       notes as "notes",
-      counts_as as "countsAs"
+      counts_as as "countsAs",
+      linked_by as "linkedBy",
+      to_char(time_hint_start, 'HH24:MI') as "hintStart",
+      to_char(time_hint_end, 'HH24:MI') as "hintEnd",
+      to_char(created_at at time zone $4, 'YYYY-MM-DD"T"HH24:MI') as "loggedAt"
     from public.workout_sessions
     where user_name = $1 and entry_date >= $2::date and entry_date <= $3::date
     order by entry_date desc, created_at desc
     `,
-    [userName, startDate, endDate]
+    [userName, startDate, endDate, process.env.APP_TIME_ZONE || "America/New_York"]
   );
   return rows;
 }
@@ -1346,7 +1413,10 @@ export async function overwriteWorkoutSession(db: Pick<Pool, "query">, userName:
     `
     update public.workout_sessions
     set entry_date = $3::date, name = $4, workout_type = $5, muscle_groups = $6, rpe = $7, duration_min = $8,
-      match_status = $9, health_record_key = $10, linked_by = $11, time_hint_start = $12::time, time_hint_end = $13::time,
+      match_status = $9, health_record_key = $10,
+      -- "Not the same workout" stays answered through an edit.
+      linked_by = case when $9 = 'untracked' and match_status = 'untracked' then linked_by else $11 end,
+      time_hint_start = $12::time, time_hint_end = $13::time,
       raw_text = $14, notes = $15, muscle_intensity = $16::jsonb, counts_as = $17, tuned_estimate = $18::jsonb
     where id = $1 and user_name = $2
     `,

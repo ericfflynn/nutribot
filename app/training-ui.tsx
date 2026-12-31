@@ -7,6 +7,7 @@ import {
   ignoreWorkoutAction,
   labelWorkoutAction,
   mergeWorkoutsAction,
+  sameWorkoutAction,
   separateWorkoutAction,
   updateWorkoutSessionAction
 } from "./actions";
@@ -355,6 +356,36 @@ export function RestoreButton({ workoutId, date }: { workoutId: string; date: st
     >
       Restore
     </button>
+  );
+}
+
+// Logged as no watch, but a recording fits it: Yes makes the watch the source,
+// No counts both.
+export function SameWorkout({ sessionId, recording }: { sessionId: string; recording: { id: string; label: string } }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function answer(same: boolean) {
+    setBusy(true);
+    setError(null);
+    const result = await sameWorkoutAction(sessionId, recording.id, same);
+    setBusy(false);
+    if (!result.ok) setError(result.error || "Something went wrong.");
+    else router.refresh();
+  }
+
+  return (
+    <div className="same-workout">
+      <span>Same workout? {recording.label}</span>
+      <button type="button" className="pill-button primary" disabled={busy} onClick={() => answer(true)}>
+        Yes
+      </button>
+      <button type="button" className="pill-button" disabled={busy} onClick={() => answer(false)}>
+        No
+      </button>
+      {error ? <p className="workout-editor-error">{error}</p> : null}
+    </div>
   );
 }
 

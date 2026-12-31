@@ -5,7 +5,7 @@ import { deleteCheckinAction } from "./actions";
 import { WaterRow } from "./water-row";
 import { WeightRow } from "./weight-row";
 import { lastWeekRows, weekItems } from "@/lib/training-week";
-import { canLabel, listFitbitWorkouts, listWorkoutSessions, workoutTypeOf } from "@/lib/workouts";
+import { canLabel, listFitbitWorkouts, listWorkoutSessions, sameWorkoutQuestions, workoutTypeOf } from "@/lib/workouts";
 import { TimelineLabel } from "./training-ui";
 import { getZoneBounds, zoneGoalsOf, zoneMinutes } from "@/lib/health/zones";
 import { BodyLines, Facts, RecoveryDetails, SleepDetails, StrainDetails } from "./body-ui";
@@ -692,10 +692,12 @@ export default async function Home({ searchParams }: PageProps) {
     );
     timed.push(journalEvent(entry, date, lines));
   }
+  // One that may be a workout they logged is asked about on Training, not labeled.
+  const asked = new Set([...sameWorkoutQuestions(weekSessions, weekFitbit).values()].map((workout) => workout.id));
   for (const workout of workouts.filter((item) => !item.ignored)) {
     const workoutLoad = workoutStrain(workout);
     const recording = weekFitbit.find((item) => item.id === workout.id);
-    const unlabeled = recording && !recording.sessionId && canLabel(recording.type) ? recording : null;
+    const unlabeled = recording && !recording.sessionId && !asked.has(recording.id) && canLabel(recording.type) ? recording : null;
     timed.push({
       key: `workout-${workout.id}`,
       time: formatClock(workout.startedAt),

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AppShell, Login } from "../shared-ui";
 import { BodyMap, type MuscleView } from "../body-map";
-import { LabelButton, MergeControls, RestoreButton, WorkoutEditor } from "../training-ui";
+import { LabelButton, MergeControls, RestoreButton, SameWorkout, WorkoutEditor } from "../training-ui";
 import { AddLift } from "../lift-ui";
 import { getSessionUser } from "@/lib/auth";
 import { addDays, currentWeekToDate, todayLocalDate } from "@/lib/dates";
@@ -29,6 +29,7 @@ import {
   lastHitAgo,
   TRACKED_MUSCLES,
   canLabel,
+  sameWorkoutQuestions,
   splitKinds,
   WORKOUT_TYPE_LABELS,
   musclesOf,
@@ -106,6 +107,8 @@ type RecentItem = {
   // Set when the Fitbit workout has nothing logged for it.
   labelPrompt: string | null;
   status: string | null;
+  // The recording that may be this no-watch workout.
+  sameAs: { id: string; label: string } | null;
 };
 
 // A watch workout in the shape the duplicate rules compare. Local times are
@@ -216,6 +219,9 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   // Recent workouts: every Fitbit workout except unlabeled walks, plus sessions
   // that aren't linked to one (pending or untracked).
   const recent: RecentItem[] = [];
+  // No-watch workouts the watch may have recorded after all.
+  const questions = sameWorkoutQuestions(sessions, fitbit);
+  const asked = new Set([...questions.values()].map((workout) => workout.id));
   // Ignored watch workouts stay out of everything below; "Show" lists them.
   const ignoredWorkouts = fitbit.filter((workout) => workout.ignored);
   for (const workout of fitbit) {
@@ -250,13 +256,15 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       fitbitId: workout.id,
       mergedCount: workout.mergedIds.length,
       overlaps,
-      labelPrompt: session || !canLabel(workout.type)
+      labelPrompt: session || asked.has(workout.id) || !canLabel(workout.type)
         ? null
         : `My ${workout.name.toLowerCase()} on ${formatDay(workout.day)} at ${formatClock(workout.startedAt)} was `,
-      status: null
+      status: null,
+      sameAs: null
     });
   }
   for (const session of sessions) {
+    const recording = questions.get(session.id);
     if (session.healthRecordKey && fitbitById.has(session.healthRecordKey)) continue;
     recent.push({
       key: session.id,
@@ -279,7 +287,13 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
       mergedCount: 0,
       overlaps: [],
       labelPrompt: null,
-      status: session.matchStatus === "pending" ? "Waiting for the watch" : "Not on the watch"
+      status: session.matchStatus === "pending" ? "Waiting for the watch" : recording ? null : "Not on the watch",
+      sameAs: recording
+        ? {
+            id: recording.id,
+            label: [`${recording.name} at ${formatClock(recording.startedAt)}`, recording.activeMinutes != null ? `${recording.activeMinutes} min` : null].filter(Boolean).join(", ")
+          }
+        : null
     });
   }
   recent.sort((a, b) => b.sort.localeCompare(a.sort));
@@ -390,6 +404,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                           <strong>
                             {item.title}
                             {item.labelPrompt ? <em className="training-lookback-tag">Label</em> : null}
+                            {item.sameAs ? <em className="training-lookback-tag">Same workout?</em> : null}
                           </strong>
                           {item.chips.length ? <span>{item.chips.join(" · ")}</span> : null}
                           {item.status ? <span>{item.status}</span> : null}
@@ -405,6 +420,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
                             <LabelButton prompt={item.labelPrompt} workoutId={item.fitbitId} date={item.date} defaultType={item.workoutType} />
                           </div>
                         ) : null}
+                        {item.sameAs && item.session ? <SameWorkout sessionId={item.session.id} recording={item.sameAs} /> : null}
                         {item.fitbitId ? <MergeControls id={item.fitbitId} mergedCount={item.mergedCount} overlaps={item.overlaps} /> : null}
                         {item.session ? (
                           <WorkoutEditor

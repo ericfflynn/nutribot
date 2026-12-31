@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-30
 
+### A recording that fits a no-watch workout: ask, then the watch wins
+- **Decided:** the app asks "Same workout?" before linking them, and counts only the recording until it's answered. When they match, the watch is the source, over the estimate and the owner's own numbers. A workout waiting for the watch counts nothing and shows no estimate; most workouts have the watch, and the owner says when one didn't ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)).
+- **Why:** the estimate and the recording would both count.
+- **Instead of:** linking by itself; keeping the owner's edited numbers.
+
 ### The chat inspects the app instead of being told what it can do
 - **Decided:** a map of screens, controls and actions is read from the code on every build, and the chat can read the source; it must look before it says no or drafts a feature request ([brain.md](brain.md#looking-before-saying-no)).
 - **Why:** the chat said it couldn't estimate zones for a workout without the watch while the app was doing it.

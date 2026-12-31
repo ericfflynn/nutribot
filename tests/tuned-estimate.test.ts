@@ -38,7 +38,7 @@ test("their numbers replace the estimate wherever estimates are listed", async (
   const watched = Array.from({ length: 3 }, () => ({ workoutType: "strength", rpe: 6, minutes: 60, ...zones }));
   const saved = { id: "s", day: "2026-12-30", name: "Pull", workoutType: "strength", rpe: 6, durationMin: 60 };
   const list = (tuned: unknown) =>
-    listZoneEstimates({ query: async (sql: string) => ({ rows: sql.includes("health_workouts") ? watched : [{ ...saved, tuned }] }) } as never, "Demo", "2026-12-28", "2026-12-30");
+    listZoneEstimates({ query: async (sql: string) => ({ rows: sql.includes("workout_ignores") ? [] : sql.includes("health_workouts") ? watched : [{ ...saved, tuned }] }) } as never, "Demo", "2026-12-28", "2026-12-30");
   assert.equal((await list(null))[0].hrVigorousMinutes, 10);
   const [workout] = await list({ zones: { ...zones, vigorous: 20 }, strain: 15 });
   assert.equal(workout.hrVigorousMinutes, 20);

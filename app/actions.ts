@@ -69,7 +69,10 @@ import {
   WORKOUT_TYPES,
   TAG_KINDS,
   WORKOUT_TYPE_LABELS,
+  answerSameWorkout,
   deleteWorkoutSession,
+  listWorkoutSessions,
+  sameWorkoutQuestions,
   groupsOf,
   normalizeMuscles,
   listFitbitWorkouts,
@@ -726,6 +729,27 @@ export async function labelWorkoutAction(
   revalidatePath("/");
   revalidatePath("/training");
   refreshBodyLater(user.name, null);
+  return { ok: true };
+}
+
+// Training page: "Same workout?", for one logged as no watch that a recording fits.
+export async function sameWorkoutAction(sessionId: string, recordingId: string, same: boolean): Promise<{ ok: boolean; error?: string }> {
+  const user = await getSessionUser();
+  const db = getPool();
+  if (!user || !db) return { ok: false, error: "Log in again." };
+  if (!z.string().uuid().safeParse(sessionId).success || !recordKey.safeParse(recordingId).success) return { ok: false, error: "That workout isn't valid." };
+  const day = await db.query<{ date: string }>("select entry_date::text as date from public.workout_sessions where id = $1 and user_name = $2", [sessionId, user.name]);
+  const date = day.rows[0]?.date;
+  // Still the one being asked about: not labeled, deleted or answered since.
+  const asked = date
+    ? sameWorkoutQuestions(await listWorkoutSessions(db, user.name, date, date), await listFitbitWorkouts(db, user.name, date, date)).get(sessionId)
+    : null;
+  if (asked?.id !== recordingId || !(await answerSameWorkout(db, user.name, sessionId, recordingId, same))) {
+    return { ok: false, error: "That changed. Pull down to refresh." };
+  }
+  revalidatePath("/");
+  revalidatePath("/training");
+  refreshBodyLater(user.name, date);
   return { ok: true };
 }
 

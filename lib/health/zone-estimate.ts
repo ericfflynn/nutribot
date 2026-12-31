@@ -7,7 +7,7 @@
 // counted in the week's zones marked as estimated.
 import type { Pool } from "pg";
 import { addDays } from "../dates";
-import type { WorkoutType } from "../workouts";
+import { listFitbitWorkouts, sameWorkoutQuestions, type NoWatchSession, type WorkoutType } from "../workouts";
 import type { HealthWorkout } from "./queries";
 import { cleanTuned, withTuned } from "./tuned";
 import { ZONES, type ZoneMinutes } from "./zone-core";
@@ -104,18 +104,23 @@ export function estimatedWorkout(session: { id: string; day: string; name: strin
 // Workouts logged without the watch between two dates, each with its
 // estimate, shaped like watch workouts so they add into the week's zones.
 // `estimate` holds how it was worked out; an `estimated` id prefix keeps them
-// apart from the watch's.
+// apart from the watch's. One the watch may have recorded after all is left
+// out until the owner says which it is: its recording counts.
 export async function listZoneEstimates(db: Pick<Pool, "query">, userName: string, from: string, to: string): Promise<HealthWorkout[]> {
-  const { rows: untracked } = await db.query<{ id: string; day: string; name: string; workoutType: WorkoutType; rpe: number | null; durationMin: number | null; tuned: unknown }>(
+  const { rows } = await db.query<NoWatchSession & { day: string; name: string; rpe: number | null; durationMin: number | null; tuned: unknown }>(
     `
-    select id::text as id, entry_date::text as day, name, workout_type as "workoutType", rpe::float8 as rpe, duration_min as "durationMin",
-      tuned_estimate as tuned
+    select id::text as id, entry_date::text as day, entry_date::text as date, match_status as "matchStatus", linked_by as "linkedBy", name, workout_type as "workoutType", rpe::float8 as rpe, duration_min as "durationMin",
+      tuned_estimate as tuned, to_char(time_hint_start, 'HH24:MI') as "hintStart", to_char(time_hint_end, 'HH24:MI') as "hintEnd",
+      to_char(created_at at time zone $4, 'YYYY-MM-DD"T"HH24:MI') as "loggedAt"
     from public.workout_sessions
     where user_name = $1 and match_status = 'untracked' and entry_date >= $2::date and entry_date <= $3::date
+    order by entry_date desc, created_at desc
     `,
-    [userName, from, to]
+    [userName, from, to, process.env.APP_TIME_ZONE || "America/New_York"]
   );
-  if (!untracked.length) return [];
+  if (!rows.length) return [];
+  const asked = sameWorkoutQuestions(rows, await listFitbitWorkouts(db, userName, rows.at(-1)!.day, rows[0].day));
+  const untracked = rows.filter((session) => !asked.has(session.id));
   const watched = await watchedHistory(db, userName, to);
   return untracked.flatMap((session) => {
     const estimate = estimateZones(session, watched);
