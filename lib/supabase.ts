@@ -162,6 +162,20 @@ export async function listEntriesForDateRange(userName: string, startDate: strin
   return rows.map(normalizeEntry);
 }
 
+// Protein logged each day, for Trends. A day with no meals isn't in the map.
+export async function listProteinByDay(userName: string, startDate: string, endDate: string): Promise<Map<string, number>> {
+  const { rows } = await requirePool().query<{ day: string; protein: number }>(
+    `
+    select entry_date::text as day, sum(protein_g)::float8 as protein
+    from public.macro_entries
+    where user_name = $1 and entry_date >= $2::date and entry_date <= $3::date
+    group by entry_date
+    `,
+    [userName, startDate, endDate]
+  );
+  return new Map(rows.map((row) => [row.day, row.protein]));
+}
+
 // The chat brain's meal history: entries in a date range, newest first,
 // optionally only those whose text or item names contain every search word.
 export async function searchMacroEntries(
@@ -421,6 +435,18 @@ export async function getUserGoals(userName: string, db: Queryable = requirePool
     zoneVigorousMin: rows[0].zone_vigorous_min,
     zonePeakMin: rows[0].zone_peak_min
   });
+}
+
+// The goals each time they changed, oldest first, through `endDate`: for
+// judging many past days without a query for each.
+export async function listGoalChanges(userName: string, endDate: string): Promise<{ from: string; goals: Goals }[]> {
+  const { rows } = await requirePool().query<{ from: string }>(
+    `select effective_from::text as "from" from public.user_goal_history where user_name = $1 and effective_from <= $2::date order by 1`,
+    [userName, endDate]
+  );
+  const changes: { from: string; goals: Goals }[] = [];
+  for (const { from } of rows) changes.push({ from, goals: await getUserGoals(userName, undefined, from) });
+  return changes;
 }
 
 // Saves the weekly zone goals alone; the daily targets are untouched (a new

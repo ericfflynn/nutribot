@@ -6722,3 +6722,471 @@ a.training-lift-head {
 .timeline-body .timeline-label .pill-button {
   min-height: 36px;
 }
+
+/* Trends: a color tile per metric, opening into its own color */
+.view-switch {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #e4e4ea;
+}
+
+.view-switch a {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 30px;
+  text-decoration: none;
+}
+
+.view-switch a.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+body:has(.trends),
+body:has(.trend-detail) {
+  background: #ffffff;
+}
+
+/* With the switch in the title bar, the sync label sits above it, and Sign
+   out is left to the other tabs. */
+.app-titlebar:has(.view-switch) .app-date {
+  white-space: nowrap;
+}
+
+.app-titlebar-actions:has(.view-switch) {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.app-titlebar-actions:has(.view-switch) > form {
+  display: none;
+}
+
+.trends,
+.trend-detail {
+  min-width: 0;
+}
+
+/* --t line, --t-soft tile, --t-ink text on the tile, --t-deep the opened color */
+.trend-protein { --t: #7a4fd1; --t-soft: #efe8fb; --t-ink: #54309f; --t-deep: #5a33b8; }
+.trend-sleep { --t: #2a78d6; --t-soft: #e6f0fc; --t-ink: #1b57a0; --t-deep: #1f5fb8; }
+.trend-recovery { --t: #12a150; --t-soft: #e2f6ea; --t-ink: #0b6b35; --t-deep: #0b7a3c; }
+.trend-strain { --t: #f0602a; --t-soft: #fdeae2; --t-ink: #a83c12; --t-deep: #c4430f; }
+.trend-hrv { --t: #d64c8a; --t-soft: #fce7f0; --t-ink: #9a2560; --t-deep: #b22f6d; }
+.trend-rhr { --t: #e0394a; --t-soft: #fde7e9; --t-ink: #a11b2b; --t-deep: #bb2334; }
+.trend-weight { --t: #0f9f8f; --t-soft: #def4f1; --t-ink: #086458; --t-deep: #08786b; }
+/* --z a zone's bars on its tile, --t-deep its opened color, with dark text */
+.trend-zones { --t-soft: #fff1dc; --t-ink: #7a3413; }
+.zone-light { --z: #e3ab2f; --t-deep: #f7bd2b; }
+.zone-moderate { --z: #ee8f1f; --t-deep: #f99c1c; }
+.zone-vigorous { --z: #ee5f24; --t-deep: #f8743a; }
+.zone-peak { --z: #d2362b; --t-deep: #f2605f; }
+
+.trend-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  /* Room to scroll the last tile clear of the floating buttons. */
+  padding-bottom: 64px;
+}
+
+.trend-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 152px;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 16px 18px 0;
+  background: var(--t-soft);
+  color: var(--t-ink);
+  text-align: left;
+}
+
+.trend-tile.large {
+  grid-column: 1 / -1;
+  height: 186px;
+}
+
+/* Zone minutes: weekly bars, in heat colors. */
+.trend-tile.trend-zones {
+  grid-column: 1 / -1;
+  height: 196px;
+}
+
+.trend-zone-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trend-zone-columns > span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trend-zone-columns .trend-number {
+  margin: 0;
+  font-size: 28px;
+}
+
+.trend-zone-columns .zone-bars {
+  height: 58px;
+  margin-top: 6px;
+}
+
+.zone-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.zone-bars > span:not(.zone-bars-goal) {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.zone-bars > span > span {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 3px;
+  background: var(--z);
+}
+
+.zone-bars > .short > span {
+  opacity: 0.4;
+}
+
+.trend-hero.trend-zones {
+  color: #2b1600;
+}
+
+/* White bars on the opened color. */
+.trend-hero .zone-bars {
+  --z: #ffffff;
+}
+
+/* A chosen week stands out by the others fading. */
+.zone-bars:has(.picked) > span > span {
+  opacity: 0.35;
+}
+
+.zone-bars:has(.picked) > .picked > span {
+  opacity: 1;
+}
+
+.zone-scrub {
+  padding: 28px 24px 0;
+}
+
+.zone-scrub .zone-bars {
+  height: 100%;
+  gap: 6px;
+}
+
+.zone-scrub .zone-bars > span > span {
+  border-radius: 6px;
+}
+
+.zone-scrub .zone-bars.tight {
+  gap: 3px;
+}
+
+.zone-scrub .zone-bars.tight > span > span {
+  border-radius: 4px;
+}
+
+.zone-bars-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 2px dotted #2b1600;
+}
+
+.trend-zone-pick {
+  display: flex;
+  gap: 6px;
+  margin: 6px 16px 2px;
+}
+
+.trend-zone-pick button {
+  flex: 1;
+  height: 40px;
+  border-radius: 999px;
+  padding: 0;
+  background: rgba(43, 22, 0, 0.1);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.trend-zone-pick button.active {
+  background: #2b1600;
+  color: #ffffff;
+}
+
+.trend-tile:active {
+  transform: scale(0.98);
+}
+
+.trend-tile-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.trend-number {
+  margin-top: 8px;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.trend-number small {
+  margin-left: 2px;
+  font-size: 0.5em;
+  letter-spacing: -0.01em;
+}
+
+.trend-number small.words {
+  margin-left: 6px;
+  font-size: 0.4em;
+}
+
+.trend-tile.large .trend-number {
+  font-size: 46px;
+}
+
+.trend-chart {
+  position: relative;
+  width: 100%;
+  color: var(--t);
+}
+
+.trend-tile .trend-chart {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.trend-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.trend-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-ranges {
+  display: flex;
+  justify-content: center;
+}
+
+.trend-ranges button {
+  height: 40px;
+  padding: 0 17px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.trend-ranges button.active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.trend-ranges-float {
+  position: fixed;
+  left: max(16px, calc((100vw - 680px) / 2 + 16px));
+  bottom: calc(var(--tab-bar-height) + 16px + env(safe-area-inset-bottom));
+  z-index: 9;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+
+/* The opened metric runs to the top of the screen, over the title bar. */
+.app:has(.trend-detail) {
+  padding-top: 0;
+}
+
+.app:has(.trend-detail) .app-titlebar {
+  display: none;
+}
+
+/* As tall as the screen, less the tab bar and the Chat button. */
+.trend-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: calc(100dvh - var(--tab-bar-height) - 84px - env(safe-area-inset-bottom));
+  min-height: 460px;
+  margin: 0 -16px;
+  overflow: hidden;
+  border-radius: 0 0 32px 32px;
+  padding: calc(8px + env(safe-area-inset-top)) 0 16px;
+  background: var(--t-deep);
+  color: #ffffff;
+}
+
+.trend-back {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 16px;
+  background: none;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.trend-back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trend-hero h2 {
+  margin: 10px 24px 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.trend-hero-value {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 24px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.trend-hero .trend-number {
+  font-size: 76px;
+}
+
+.trend-hero-value > span {
+  padding-bottom: 6px;
+}
+
+.trend-scrub {
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.trend-hero .trend-chart {
+  height: 100%;
+  color: #ffffff;
+}
+
+.trend-goal-line {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-opacity: 0.75;
+  stroke-dasharray: 1 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-hero-value > span {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+
+.trend-hero-goal {
+  font-size: 15px;
+}
+
+.trend-dates {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 24px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trend-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.trend-dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 3px solid var(--t-deep);
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.trend-hero .trend-ranges {
+  gap: 6px;
+}
+
+.trend-hero .trend-ranges button {
+  color: inherit;
+}
+
+.trend-hero .trend-ranges button.active {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.trend-hero.trend-zones .trend-ranges button.active {
+  background: rgba(43, 22, 0, 0.14);
+}
+
+.trend-hero-value,
+.trend-hero .trend-number {
+  white-space: nowrap;
+}
+
+.trend-hero.trend-zones .trend-number small {
+  font-size: 0.42em;
+}

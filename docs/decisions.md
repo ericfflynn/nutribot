@@ -4,6 +4,11 @@ Product and design decisions, newest first. One entry per decision: what was dec
 
 ## 2026-12-30
 
+### Trends: zoom out on key metrics, in color tiles
+- **Decided:** a Day / Trends switch on Today opens `/trends`: a color tile each for protein, sleep, recovery, strain, HRV, resting HR and weight, and one for zone minutes split into Light, Moderate, Vigorous and Peak, over 1, 3 or 6 months. Tapping one fills the top of the screen with its color and a chart: tap it to read a week (it stays until tapped again), with dates always under it. Each point is the 7 days ending on it (`lib/trends.ts`). Protein's goal line moves with each week's workouts, as Today's goal does. Zones are bars per calendar week against the weekly goal, one zone at a time, so they match Training. An opened metric has the screen to itself: no other tiles under it.
+- **Why:** the owner wants to zoom out and see how key metrics move over time, and found the plain white-card versions bland.
+- **Instead of:** a weekly view on Today, a list with small charts, longer ranges inside Today's cards, every metric on one dark timeline, one total for the zones ("total zone mins doesnt make sense"), or rolling zone lines.
+
 ### A recording that fits a no-watch workout: ask, then the watch wins
 - **Decided:** the app asks "Same workout?" before linking them, and counts only the recording until it's answered. When they match, the watch is the source, over the estimate and the owner's own numbers. A workout waiting for the watch counts nothing and shows no estimate; most workouts have the watch, and the owner says when one didn't ([training-plan.md](training-plan.md#zone-minutes-for-untracked-workouts)).
 - **Why:** the estimate and the recording would both count.

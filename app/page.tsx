@@ -17,6 +17,7 @@ import { TodayCheckin } from "./today-checkin";
 import { listZoneEstimates } from "@/lib/health/zone-estimate";
 import { EntryCard } from "./entry-card";
 import { AppShell, Login } from "./shared-ui";
+import { DayTrendsSwitch } from "./trends-ui";
 import { getSessionUser } from "@/lib/auth";
 import { addDays, currentWeekToDate, isValidLocalDate, localDateTime, rollingDateWindow, todayLocalDate } from "@/lib/dates";
 import { getBodyState, listSickDates } from "@/lib/body-state/load";
@@ -398,7 +399,9 @@ export default async function Home({ searchParams }: PageProps) {
   const date = params?.date && isValidLocalDate(params.date) && params.date < today ? params.date : today;
   const isToday = date === today;
   const isHealthOwner = user.name === process.env.GOOGLE_HEALTH_USER;
-  const headerAction = isToday ? null : (
+  const headerAction = isToday ? (
+    <DayTrendsSwitch active="day" />
+  ) : (
     <Link className="pill-button" href="/">
       Today
     </Link>
